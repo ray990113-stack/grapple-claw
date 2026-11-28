@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>末日載具防守 — 精緻戰術廢土版</title>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap');
@@ -447,6 +447,68 @@
     border: 1px solid rgba(255, 255, 255, 0.12);
     border-radius: 10px; padding: 14px; font-size: 12px;
   }
+  /* ===== 操控方式選擇（菜單） ===== */
+  .ctl-select { position: relative; z-index: 1; margin: 2px 0 14px; padding: 12px 14px; border-radius: 12px;
+    border: 1px solid rgba(148,163,184,0.22); background: rgba(15,23,42,0.55); }
+  .ctl-select-label { font-size: 12px; color: #94a3b8; font-family: "JetBrains Mono", monospace; letter-spacing: 0.6px; margin-bottom: 8px;
+    display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .ctl-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
+  .ctl-opt { display: flex; align-items: center; gap: 12px; text-align: left; cursor: pointer; color: #e2e8f0;
+    background: rgba(30,36,48,0.85); border: 1px solid rgba(148,163,184,0.25); border-radius: 12px; padding: 10px 14px; transition: all .14s; }
+  .ctl-opt:hover { background: rgba(45,55,72,0.95); border-color: rgba(248,250,252,0.45); }
+  .ctl-opt.selected { background: linear-gradient(135deg, rgba(245,158,11,0.26), rgba(217,119,6,0.14)); border-color: #fbbf24; box-shadow: 0 0 0 1px rgba(251,191,36,0.4); }
+  .ctl-opt .ctl-ico { font-size: 26px; line-height: 1; }
+  .ctl-opt b { display: block; font-size: 15px; font-weight: 800; color: #f8fafc; }
+  .ctl-opt .sub { margin-top: 2px; }
+  .ctl-opt.selected .sub { color: #fde68a; }
+  .ctl-fs-btn { font-size: 11px; padding: 4px 10px; border-radius: 8px; cursor: pointer; color: #cbd5e1;
+    background: rgba(30,41,59,0.8); border: 1px solid rgba(148,163,184,0.3); }
+
+  /* ===== 手機板觸控操控層 ===== */
+  html, body { overscroll-behavior: none; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
+  #touch-controls { position: fixed; inset: 0; pointer-events: none; }
+  .tc-zone { position: fixed; top: 0; bottom: 0; touch-action: none; pointer-events: auto; z-index: 14; }
+  #tc-zone-move { left: 0; width: 45%; }
+  #tc-zone-aim  { right: 0; width: 55%; }
+  .tc-stick { position: fixed; width: 124px; height: 124px; border-radius: 50%; pointer-events: none; z-index: 15;
+    border: 2px solid rgba(248,250,252,0.30); background: radial-gradient(circle, rgba(148,163,184,0.16), rgba(15,23,42,0.28));
+    opacity: 0.28; transition: opacity .15s; }
+  .tc-stick.active { opacity: 0.95; transition: none; }
+  .tc-stick.aim { border-color: rgba(251,191,36,0.55); }
+  .tc-knob { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px 0 0 -27px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, rgba(255,255,255,0.55), rgba(148,163,184,0.55)); border: 1px solid rgba(255,255,255,0.5);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.5); }
+  .tc-stick.aim .tc-knob { background: radial-gradient(circle at 35% 30%, rgba(254,240,138,0.8), rgba(245,158,11,0.65)); }
+  .tc-btn { position: absolute; pointer-events: auto; touch-action: none; z-index: 16; color: #f8fafc; font-family: inherit;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; text-align: center;
+    background: rgba(13,17,24,0.72); border: 1.5px solid rgba(148,163,184,0.5); backdrop-filter: blur(4px);
+    box-shadow: 0 6px 16px rgba(0,0,0,0.45); cursor: pointer; padding: 0; }
+  .tc-btn b { font-size: 12px; font-weight: 800; }
+  .tc-btn small { font-size: 9px; color: #fbbf24; font-family: "JetBrains Mono", monospace; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: clip; }
+  .tc-btn.round { width: 54px; height: 54px; border-radius: 50%; position: relative; }
+  .tc-btn.sq { width: 44px; height: 40px; border-radius: 10px; position: relative; }
+  .tc-btn.pressed { background: rgba(245,158,11,0.55); border-color: #fbbf24; transform: scale(0.94); }
+  .tc-btn.hot { border-color: #34d399; color: #a7f3d0; }
+  #tc-grid-right { position: fixed; z-index: 16; right: calc(10px + env(safe-area-inset-right, 0px)); bottom: calc(66px + env(safe-area-inset-bottom, 0px));
+    display: grid; grid-template-columns: repeat(2, 54px); gap: 8px; pointer-events: none; }
+  #tc-row-top { position: fixed; z-index: 16; top: 76px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; pointer-events: none; }
+  #tcb-boost { position: fixed; left: calc(16px + env(safe-area-inset-left, 0px)); bottom: 178px; width: 64px; height: 64px; border-radius: 50%;
+    border-color: #f97316; color: #fed7aa; }
+  #tc-rotate-hint { position: fixed; left: 50%; top: 40%; transform: translateX(-50%); z-index: 17; pointer-events: none;
+    padding: 10px 16px; border-radius: 10px; background: rgba(15,23,42,0.92); border: 1px solid #fbbf24; color: #fef3c7; font-size: 13px; font-weight: 700; text-align: center; }
+  body.touch-mode #msg { top: 124px; font-size: 12px; padding: 6px 12px; max-width: 70vw; text-align: center; }
+  body.touch-mode .hint-keys { display: none; }
+  body.touch-mode #hud { padding: 8px; padding-left: calc(8px + env(safe-area-inset-left, 0px)); padding-right: calc(8px + env(safe-area-inset-right, 0px)); }
+  body.touch-mode .hud-card { padding: 5px 8px; }
+  body.touch-mode .bar-track { width: 108px; height: 5px; margin-bottom: 3px; }
+  body.touch-mode .mini-bars .bar-track { width: 52px; }
+  body.touch-mode #v-cars-hud { display: none; }
+  body.touch-mode .slot { min-width: 0; padding: 4px 8px; }
+  body.touch-mode .slot-name { font-size: 11px; }
+  body.touch-mode .slot-key, body.touch-mode .slot-cd { font-size: 9px; }
+  body.touch-mode .center-panel { min-width: 0; max-width: 56vw; padding: 8px 10px; }
+  body.touch-mode .vp-btn { padding: 8px 10px; }
+  body.touch-mode .panel { padding: 16px 14px; }
 </style>
 </head>
 <body>
@@ -550,6 +612,33 @@
 
 <div id="msg"></div>
 
+<!-- 手機板觸控操控層 -->
+<div id="touch-controls" class="hidden">
+  <div id="tc-zone-move" class="tc-zone"></div>
+  <div id="tc-zone-aim" class="tc-zone"></div>
+  <div id="tc-stick-move" class="tc-stick"><div class="tc-knob"></div></div>
+  <div id="tc-stick-aim" class="tc-stick aim"><div class="tc-knob"></div></div>
+
+  <div id="tc-row-top">
+    <button class="tc-btn sq" id="tcb-bag"><b>背包</b><small>B</small></button>
+    <button class="tc-btn sq" id="tcb-zone"><b>車廂</b><small>T</small></button>
+    <button class="tc-btn sq" id="tcb-bug"><b>異蟲</b><small>V</small></button>
+    <button class="tc-btn sq" id="tcb-pause"><b>暫停</b><small>ESC</small></button>
+  </div>
+
+  <div id="tc-grid-right">
+    <button class="tc-btn round hot" id="tcb-interact"><b>互動</b><small>F</small></button>
+    <button class="tc-btn round" id="tcb-dash"><b>衝刺</b><small>SPACE</small></button>
+    <button class="tc-btn round" id="tcb-reload"><b>換彈</b><small>R</small></button>
+    <button class="tc-btn round" id="tcb-swap"><b>切槍</b><small id="tc-eq-name">Q/E</small></button>
+    <button class="tc-btn round" id="tcb-item"><b>道具</b><small id="tc-it-name">右鍵</small></button>
+    <button class="tc-btn round" id="tcb-itemcycle"><b>換道具</b><small>1-3</small></button>
+  </div>
+
+  <button class="tc-btn hidden" id="tcb-boost"><b>加速</b><small>SHIFT</small></button>
+  <div id="tc-rotate-hint" class="hidden">📱 請將手機橫放以獲得最佳操控體驗</div>
+</div>
+
 <!-- 進入遊戲前的主菜單 -->
 <div id="main-menu-screen" class="overlay">
   <div class="menu-shell">
@@ -567,11 +656,28 @@
       <div class="menu-telemetry">
         <span class="tele-pill live">● 裝甲引擎待命中</span>
         <span class="tele-pill">SAVE SYSTEM · JSON 支援</span>
+        <span class="tele-pill" id="tele-ctl">⌨ 電腦操控</span>
       </div>
     </div>
 
     <!-- 模式選擇層 -->
     <div id="menu-mode-view">
+      <div class="ctl-select">
+        <div class="ctl-select-label">
+          <span>CONTROL SCHEME // 選擇操控方式</span>
+          <button id="ctl-fs-btn" class="ctl-fs-btn hidden" onclick="tcToggleFullscreen()">⛶ 全螢幕</button>
+        </div>
+        <div class="ctl-options">
+          <button class="ctl-opt" id="ctl-opt-pc" onclick="setControlMode('pc')">
+            <span class="ctl-ico">🖱️</span>
+            <span><b>電腦操控</b><span class="sub">WASD 移動 · 滑鼠瞄準與射擊 · 鍵盤快捷鍵</span></span>
+          </button>
+          <button class="ctl-opt" id="ctl-opt-touch" onclick="setControlMode('touch')">
+            <span class="ctl-ico">📱</span>
+            <span><b>手機板操控</b><span class="sub">左搖桿移動並決定面向 · 右側按住朝面向射擊 · 螢幕按鈕（建議橫放）</span></span>
+          </button>
+        </div>
+      </div>
       <div style="position:relative;z-index:1;font-size:12px;color:#94a3b8;font-family:'JetBrains Mono',monospace;letter-spacing:0.6px;">SELECT DEPLOYMENT MODE // 選擇出擊模式</div>
       <div class="menu-grid">
         <button class="menu-card primary-card" onclick="openSinglePlayerMenu()">
@@ -1115,6 +1221,13 @@ let selectedInv = null;
 let activeShop = null;
 
 const keys = {};
+// 操控方式：'pc' 電腦（鍵鼠）／'touch' 手機板（虛擬搖桿）
+let controlMode = 'pc';
+try {
+  const saved = localStorage.getItem('wcd_control_mode');
+  if (saved === 'pc' || saved === 'touch') controlMode = saved;
+  else if (window.matchMedia && matchMedia('(pointer: coarse)').matches && matchMedia('(hover: none)').matches) controlMode = 'touch';
+} catch (e) {}
 const mouse = { x: W / 2, y: H / 2, wx: WORLD.w / 2, wy: WORLD.h / 2, left: false, right: false };
 
 let player = null, vehicle = null;
@@ -1890,29 +2003,244 @@ window.addEventListener('keydown', e => {
   if (k === 'f') triggerInteract();
   if (k === 'v') useBugAbility();
   if (k === 'r') handleRKey();
-  if (k === 't' && player.inVehicle) {
-    if (player.inVehicle === 'driver') {
-      switchVehicleZone('rear');
-    } else {
-      const curCar = getCarAtPoint(player.x, player.y);
-      if (curCar && curCar.idx === 0) switchVehicleZone('driver');
-      else showMsg('請先走回 1號主車廂再按 [T] 進入駕駛座');
-    }
-  }
+  if (k === 't') handleTKey();
 });
 
+function handleTKey() {
+  if (!player || !player.inVehicle) return;
+  if (player.inVehicle === 'driver') {
+    switchVehicleZone('rear');
+  } else {
+    const curCar = getCarAtPoint(player.x, player.y);
+    if (curCar && curCar.idx === 0) switchVehicleZone('driver');
+    else showMsg('請先走回 1號主車廂再按 [T] 進入駕駛座');
+  }
+}
+
 window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
-canvas.addEventListener('mousemove', e => { mouse.x = e.clientX; mouse.y = e.clientY; });
+canvas.addEventListener('mousemove', e => { if (controlMode === 'touch') return; mouse.x = e.clientX; mouse.y = e.clientY; });
 canvas.addEventListener('mousedown', e => {
+  if (controlMode === 'touch') return;
   if (state !== 'playing') return;
   if (e.button === 0) { mouse.left = true; useEquipment(); }
   if (e.button === 2) { mouse.right = true; useItem(); }
 });
 canvas.addEventListener('mouseup', e => {
+  if (controlMode === 'touch') return;
   if (e.button === 0) mouse.left = false;
   if (e.button === 2) mouse.right = false;
 });
 window.addEventListener('contextmenu', e => e.preventDefault());
+
+// ================= 手機板觸控操控 =================
+const tc = {
+  move: { id: null, ox: 0, oy: 0, nx: 0, ny: 0, mag: 0, ang: 0 },
+  aim:  { id: null, ox: 0, oy: 0, nx: 0, ny: 0, mag: 0, ang: 0, fired: false, t0: 0 },
+  angle: 0,
+  shown: false
+};
+const TC_RADIUS = 56;
+
+function tcEl(id) { return document.getElementById(id); }
+
+function tcPlaceStick(stickEl, x, y) {
+  stickEl.style.left = (x - 62) + 'px';
+  stickEl.style.top = (y - 62) + 'px';
+}
+function tcIdlePos(kind) {
+  const w = window.innerWidth, h = window.innerHeight;
+  return kind === 'move' ? { x: Math.min(110, w * 0.16), y: h - 100 } : { x: w - Math.min(210, w * 0.30), y: h - 100 };
+}
+function tcResetStickVisual(kind) {
+  const el = tcEl('tc-stick-' + kind);
+  const p = tcIdlePos(kind);
+  tcPlaceStick(el, p.x, p.y);
+  el.classList.remove('active');
+  el.firstElementChild.style.transform = 'translate(0px, 0px)';
+}
+
+function tcBindStick(kind, onStart, onEnd) {
+  const zone = tcEl('tc-zone-' + kind);
+  const stickEl = tcEl('tc-stick-' + kind);
+  const knob = stickEl.firstElementChild;
+  const st = tc[kind];
+
+  const updateFrom = (e) => {
+    let dx = e.clientX - st.ox, dy = e.clientY - st.oy;
+    const len = Math.hypot(dx, dy);
+    if (kind === 'aim') return;   // 右側只負責開火，方向跟隨面向
+    st.ang = Math.atan2(dy, dx);
+    st.mag = Math.min(1, len / TC_RADIUS);
+    if (len > TC_RADIUS) { dx = dx / len * TC_RADIUS; dy = dy / len * TC_RADIUS; }
+    st.nx = Math.cos(st.ang) * st.mag;
+    st.ny = Math.sin(st.ang) * st.mag;
+    knob.style.transform = `translate(${dx}px, ${dy}px)`;
+  };
+  const finish = (e) => {
+    if (st.id === null || e.pointerId !== st.id) return;
+    st.id = null; st.mag = 0; st.nx = 0; st.ny = 0;
+    tcResetStickVisual(kind);
+    if (onEnd) onEnd();
+  };
+
+  zone.addEventListener('pointerdown', (e) => {
+    if (st.id !== null) return;
+    e.preventDefault();
+    st.id = e.pointerId;
+    st.ox = e.clientX; st.oy = e.clientY;
+    st.mag = 0; st.nx = 0; st.ny = 0;
+    try { zone.setPointerCapture(e.pointerId); } catch (_) {}
+    if (kind !== 'aim') tcPlaceStick(stickEl, st.ox, st.oy);
+    stickEl.classList.add('active');
+    knob.style.transform = 'translate(0px, 0px)';
+    if (onStart) onStart();
+  });
+  zone.addEventListener('pointermove', (e) => {
+    if (st.id === null || e.pointerId !== st.id) return;
+    e.preventDefault();
+    updateFrom(e);
+  });
+  zone.addEventListener('pointerup', finish);
+  zone.addEventListener('pointercancel', finish);
+  zone.addEventListener('lostpointercapture', finish);
+}
+
+// 左搖桿 → WASD
+function tcApplyMoveKeys() {
+  const m = tc.move;
+  const active = m.id !== null && m.mag > 0.25;
+  keys['a'] = active && Math.cos(m.ang) < -0.38;
+  keys['d'] = active && Math.cos(m.ang) > 0.38;
+  keys['w'] = active && Math.sin(m.ang) < -0.38;
+  keys['s'] = active && Math.sin(m.ang) > 0.38;
+}
+
+tcBindStick('move', tcApplyMoveKeys, () => tcApplyMoveKeys());
+tcEl('tc-zone-move').addEventListener('pointermove', tcApplyMoveKeys);
+
+tcBindStick('aim',
+  () => { tc.aim.fired = false; tc.aim.t0 = performance.now(); },
+  () => {
+    // 輕點（沒有拖曳就放開）視為對目前方向使用一次裝備
+    if (!tc.aim.fired && performance.now() - tc.aim.t0 < 320 && state === 'playing' && player) useEquipment();
+    tc.aim.fired = false;
+    mouse.left = false;
+  });
+
+// 每幀：換算準星位置與開火（在 update 內、世界座標計算前呼叫）
+function tcFrame(camX, camY) {
+  if (!player) return;
+  tcApplyMoveKeys();
+  const a = tc.aim, m = tc.move;
+  if (m.id !== null && m.mag > 0.3) tc.angle = m.ang;   // 面向跟隨移動方向，停下時保持最後方向
+
+  const dist = 200;
+  mouse.x = (player.x - camX) + Math.cos(tc.angle) * dist;
+  mouse.y = (player.y - camY) + Math.sin(tc.angle) * dist;
+
+  const firing = a.id !== null;
+  mouse.left = firing;
+  if (firing) {
+    const eq = player.eqs[player.eqIdx];
+    const repeatable = eq && (eq.cat === '槍枝' || eq.cat === '短兵' || eq.cat === '長兵');
+    if (!a.fired || repeatable) { useEquipment(); a.fired = true; }
+  }
+}
+
+function tcReleaseAll() {
+  tc.move.id = null; tc.move.mag = 0; tc.aim.id = null; tc.aim.mag = 0; tc.aim.fired = false;
+  ['a', 'd', 'w', 's', 'shift'].forEach(k => { keys[k] = false; });
+  mouse.left = false; mouse.right = false;
+  tcResetStickVisual('move');
+  tcResetStickVisual('aim');
+  const boost = tcEl('tcb-boost'); if (boost) boost.classList.remove('pressed');
+}
+
+// 按鈕（pointerdown 觸發；加速鍵為按住）
+function tcBindButton(id, handler) {
+  const el = tcEl(id);
+  el.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    el.classList.add('pressed');
+    try { if (navigator.vibrate) navigator.vibrate(8); } catch (_) {}
+    if (state === 'playing' && player) handler();
+  });
+  const up = () => el.classList.remove('pressed');
+  el.addEventListener('pointerup', up);
+  el.addEventListener('pointercancel', up);
+  el.addEventListener('pointerleave', up);
+}
+tcBindButton('tcb-interact', () => triggerInteract());
+tcBindButton('tcb-dash', () => triggerDash());
+tcBindButton('tcb-reload', () => handleRKey());
+tcBindButton('tcb-swap', () => { player.eqIdx = player.eqIdx === 0 ? 1 : 0; });
+tcBindButton('tcb-item', () => useItem());
+tcBindButton('tcb-itemcycle', () => { player.itemIdx = (player.itemIdx + 1) % Math.max(1, player.items.length); });
+tcBindButton('tcb-bug', () => useBugAbility());
+tcBindButton('tcb-zone', () => handleTKey());
+tcBindButton('tcb-bag', () => openBagScreen());
+tcBindButton('tcb-pause', () => openPauseScreen());
+
+(function bindBoost() {
+  const el = tcEl('tcb-boost');
+  const on = (e) => { e.preventDefault(); keys['shift'] = true; el.classList.add('pressed'); };
+  const off = () => { keys['shift'] = false; el.classList.remove('pressed'); };
+  el.addEventListener('pointerdown', on);
+  el.addEventListener('pointerup', off);
+  el.addEventListener('pointercancel', off);
+  el.addEventListener('pointerleave', off);
+})();
+
+// 依遊戲狀態顯示／隱藏觸控層，並更新按鈕標籤
+setInterval(() => {
+  const root = tcEl('touch-controls');
+  const show = controlMode === 'touch' && state === 'playing' && !!player && !!vehicle;
+  root.classList.toggle('hidden', !show);
+  if (show && !tc.shown) { tcResetStickVisual('move'); tcResetStickVisual('aim'); }
+  if (!show && tc.shown) tcReleaseAll();
+  tc.shown = show;
+  if (!show) return;
+
+  const eq = player.eqs[player.eqIdx];
+  tcEl('tc-eq-name').textContent = eq ? eq.name : '—';
+  const it = player.items[player.itemIdx];
+  tcEl('tc-it-name').textContent = it ? it.name : '—';
+  const driving = player.inVehicle === 'driver';
+  tcEl('tcb-boost').classList.toggle('hidden', !driving);
+  tcEl('tc-rotate-hint').classList.toggle('hidden', window.innerHeight <= window.innerWidth);
+}, 120);
+
+window.addEventListener('resize', () => { if (!tc.move.id) tcResetStickVisual('move'); if (!tc.aim.id) tcResetStickVisual('aim'); });
+document.addEventListener('gesturestart', e => e.preventDefault());
+
+// 選擇操控方式（菜單）
+window.setControlMode = function(mode) {
+  controlMode = mode === 'touch' ? 'touch' : 'pc';
+  try { localStorage.setItem('wcd_control_mode', controlMode); } catch (e) {}
+  document.body.classList.toggle('touch-mode', controlMode === 'touch');
+  const pc = document.getElementById('ctl-opt-pc'), tch = document.getElementById('ctl-opt-touch');
+  if (pc) pc.classList.toggle('selected', controlMode === 'pc');
+  if (tch) tch.classList.toggle('selected', controlMode === 'touch');
+  const pill = document.getElementById('tele-ctl');
+  if (pill) pill.textContent = controlMode === 'touch' ? '📱 手機板操控' : '⌨ 電腦操控';
+  if (controlMode !== 'touch') tcReleaseAll();
+  const fs = document.getElementById('ctl-fs-btn');
+  if (fs) fs.classList.toggle('hidden', !(controlMode === 'touch' && (document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen)));
+};
+
+window.tcToggleFullscreen = function() {
+  const de = document.documentElement;
+  try {
+    if (document.fullscreenElement || document.webkitFullscreenElement) {
+      (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+    } else {
+      const p = (de.requestFullscreen || de.webkitRequestFullscreen).call(de);
+      Promise.resolve(p).then(() => { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {}); }).catch(() => {});
+    }
+  } catch (e) {}
+};
+
+setControlMode(controlMode);
 
 // ================= 玩家互動與行動 =================
 function triggerDash() {
@@ -3274,6 +3602,7 @@ function update(dt) {
   // 攝影機與滑鼠世界座標
   const camX = clamp(player.x - W / 2, 0, Math.max(0, WORLD.w - W));
   const camY = clamp(player.y - H / 2, 0, Math.max(0, WORLD.h - H));
+  if (controlMode === 'touch') tcFrame(camX, camY);
   mouse.wx = mouse.x + camX;
   mouse.wy = mouse.y + camY;
   player.angle = Math.atan2(mouse.wy - player.y, mouse.wx - player.x);
