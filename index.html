@@ -509,6 +509,14 @@
   body.touch-mode .center-panel { min-width: 0; max-width: 56vw; padding: 8px 10px; }
   body.touch-mode .vp-btn { padding: 8px 10px; }
   body.touch-mode .panel { padding: 16px 14px; }
+  /* ===== 角色顏色選擇 ===== */
+  .color-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .color-swatch { width: 34px; height: 34px; border-radius: 50%; cursor: pointer; border: 2px solid rgba(148,163,184,0.35);
+    box-shadow: inset 0 0 0 2px rgba(15,23,42,0.55); transition: transform .12s; padding: 0; }
+  .color-swatch:hover { transform: scale(1.1); }
+  .color-swatch.selected { border-color: #fff; box-shadow: 0 0 0 2px #fbbf24, inset 0 0 0 2px rgba(15,23,42,0.55); transform: scale(1.12); }
+  .color-custom { display: flex; align-items: center; gap: 6px; margin-left: 6px; font-size: 12px; color: #94a3b8; }
+  .color-custom input { width: 38px; height: 34px; border: none; background: none; padding: 0; cursor: pointer; }
 </style>
 </head>
 <body>
@@ -913,6 +921,9 @@
         <button class="vp-btn sm" onclick="backToSingleMenu()">← 返回選單</button>
       </div>
     </div>
+    <h2>0. 選擇角色顏色 <span style="font-weight:400;color:#64748b;">（你與隊友畫面中的你都是這個顏色）</span></h2>
+    <div class="color-row" id="color-list"></div>
+
     <h2>1. 選擇職業（使用對應類別裝備時，使用與換彈速度 +50%）</h2>
     <div class="grid" id="class-list"></div>
 
@@ -1119,10 +1130,52 @@ const REGION_THEMES = {
 
 // ================= 開局選擇 UI =================
 let selectedClass = null;
+const PLAYER_COLORS = ['#eab308', '#ef4444', '#f97316', '#22c55e', '#14b8a6', '#3b82f6', '#8b5cf6', '#ec4899', '#e2e8f0', '#78716c'];
+const DEFAULT_SUIT = '#eab308';
+let selectedColor = DEFAULT_SUIT;
+try { const sc = localStorage.getItem('wcd_player_color'); if (/^#[0-9a-fA-F]{6}$/.test(sc || '')) selectedColor = sc; } catch (e) {}
+
+// 將顏色往黑(amt<0)或白(amt>0)混合
+function shadeColor(hex, amt) {
+  const m = /^#?([0-9a-fA-F]{6})$/.exec(hex || '');
+  const v = parseInt((m ? m[1] : DEFAULT_SUIT.slice(1)), 16);
+  const t = amt < 0 ? 0 : 255, k = Math.abs(amt);
+  const ch = c => Math.round(c + (t - c) * k);
+  return `rgb(${ch((v >> 16) & 255)},${ch((v >> 8) & 255)},${ch(v & 255)})`;
+}
+
+function initColorUI() {
+  const box = document.getElementById('color-list');
+  if (!box) return;
+  box.innerHTML = '';
+  const refresh = () => {
+    [...box.querySelectorAll('.color-swatch')].forEach(el => el.classList.toggle('selected', el.dataset.c.toLowerCase() === selectedColor.toLowerCase()));
+    const ci = document.getElementById('color-custom-input');
+    if (ci) ci.value = selectedColor;
+  };
+  const pick = (c) => {
+    selectedColor = c;
+    try { localStorage.setItem('wcd_player_color', c); } catch (e) {}
+    refresh();
+  };
+  PLAYER_COLORS.forEach(c => {
+    const b = document.createElement('button');
+    b.className = 'color-swatch'; b.dataset.c = c; b.style.background = c; b.title = c;
+    b.onclick = () => pick(c);
+    box.appendChild(b);
+  });
+  const wrap = document.createElement('label');
+  wrap.className = 'color-custom';
+  wrap.innerHTML = '自訂 <input type="color" id="color-custom-input">';
+  box.appendChild(wrap);
+  wrap.querySelector('input').addEventListener('input', e => pick(e.target.value));
+  refresh();
+}
 let selectedEqs = [];
 let selectedItems = [];
 
 function initSetupUI() {
+  initColorUI();
   const cList = document.getElementById('class-list');
   CLASSES.forEach(c => {
     const b = document.createElement('button');
@@ -1231,6 +1284,7 @@ try {
 const mouse = { x: W / 2, y: H / 2, wx: WORLD.w / 2, wy: WORLD.h / 2, left: false, right: false };
 
 let player = null, vehicle = null;
+let nextEnemyId = 1;
 let enemies = [], bullets = [], eBullets = [], acidPools = [], playerAcidPools = [], corpses = [], traps = [], crates = [];
 let dragInvState = null;
 let brokerSellQueue = [];
@@ -1793,6 +1847,7 @@ function startGame() {
     speed: 225, angle: 0,
     dashCd: 0, dashTime: 0, dashDx: 0, dashDy: 0,
     cls: selectedClass,
+    color: selectedColor,
     eqs: selectedEqs.map(makeEqInstance),
     eqIdx: 0,
     items: selectedItems.map(i => ({ ...i, curCd: 0, curCharges: i.charges || null })),
@@ -1829,7 +1884,26 @@ function startGame() {
   }
 }
 
+// 多人模式下以「房間種子＋區段＋區域」為亂數種子，讓所有人生成完全相同的地圖與物資箱
 function startRound(laneId, laneName) {
+  if (vehicle) { vehicle.netX = undefined; vehicle.netY = undefined; }
+  if (!mp.active) return startRoundCore(laneId, laneName);
+  const origRandom = Math.random;
+  let h = 2166136261 >>> 0;
+  const key = `${mp.seed || 0}|${round}|${laneId}`;
+  for (let i = 0; i < key.length; i++) { h ^= key.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+  let a = h >>> 0;
+  Math.random = () => {
+    a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  try { return startRoundCore(laneId, laneName); }
+  finally { Math.random = origRandom; }
+}
+
+function startRoundCore(laneId, laneName) {
   state = 'playing';
   setUiCursor(false);
   currentLane = { id: laneId, name: laneName };
@@ -2982,7 +3056,7 @@ function fxShockBurst(tx, ty) {
   addShake(3.5, 0.14);
   enemies.forEach(en => {
     if (dist(tx, ty, en.x, en.y) < R + en.r) {
-      en.stun = Math.max(en.stun, 2.5);
+      enemyFx(en, 2.5, 0, 0);
       effects.push({ type: 'bolt', pts: fxMakeBolt(tx, ty, en.x, en.y, 8, 7), life: 0.35, maxLife: 0.35, w: 2.4 });
       damageEnemy(en, 14 * dmgMult);
     }
@@ -3097,9 +3171,7 @@ function useEquipment() {
         damageEnemy(en, (isHeavy ? 26 : 16) * dmgMult);
         const pushAng = Math.atan2(en.y - player.y, en.x - player.x);
         const pushDist = isHeavy ? 72 : 48;
-        en.x += Math.cos(pushAng) * pushDist;
-        en.y += Math.sin(pushAng) * pushDist;
-        en.stun = Math.max(en.stun, isHeavy ? 0.95 : 0.55);
+        enemyFx(en, isHeavy ? 0.95 : 0.55, Math.cos(pushAng) * pushDist, Math.sin(pushAng) * pushDist);
       }
     });
   } else if (eq.id === 'medkit') {
@@ -3126,8 +3198,7 @@ function useEquipment() {
       if (dist(player.x, player.y, en.x, en.y) < 66 + en.r && Math.abs(angleDiff(ang, Math.atan2(en.y - player.y, en.x - player.x))) < 1.0) {
         damageEnemy(en, 34 * dmgMult);
         const pushAng = Math.atan2(en.y - player.y, en.x - player.x);
-        en.x += Math.cos(pushAng) * 20;
-        en.y += Math.sin(pushAng) * 20;
+        enemyFx(en, 0, Math.cos(pushAng) * 20, Math.sin(pushAng) * 20);
       }
     });
   } else if (eq.id === 'spear') {
@@ -3148,9 +3219,7 @@ function useEquipment() {
       if (dist(player.x, player.y, en.x, en.y) < 96 + en.r && Math.abs(angleDiff(ang, Math.atan2(en.y - player.y, en.x - player.x))) < 1.15) {
         damageEnemy(en, 60 * dmgMult);
         const pushAng = Math.atan2(en.y - player.y, en.x - player.x);
-        en.x += Math.cos(pushAng) * 34;
-        en.y += Math.sin(pushAng) * 34;
-        en.stun = Math.max(en.stun, 0.3);
+        enemyFx(en, 0.3, Math.cos(pushAng) * 34, Math.sin(pushAng) * 34);
       }
     });
   }
@@ -3210,6 +3279,7 @@ function useItem() {
 function createEnemyEntity(type, x, y, isSemi = false, aggro = false) {
   const scale = 1 + (round - 1) * 0.14;
   const base = {
+    id: nextEnemyId++,
     type, stage: isSemi ? 'semi' : 'juvenile',
     x, y, aggro, stun: 0, atkCd: 0,
     angle: Math.random() * 6.28, wanderAng: Math.random() * 6.28,
@@ -3302,7 +3372,15 @@ function spawnEnemy() {
   }
 }
 
-function damageEnemy(en, amount) {
+function damageEnemy(en, amount, srcId) {
+  if (mpClientMode()) {
+    // 客戶端：血量由房主結算，這裡只轉送傷害並顯示命中效果
+    if (en.id != null && amount > 0) mpSend({ type: 'enemy_hit', eid: en.id, amount: Math.round(amount * 10) / 10 });
+    spawnParticles(en.x, en.y, 5, en.armor > 0 ? '#7dd3fc' : '#84cc16', 35, 130, 1.4, 3, 0.14, 0.3);
+    en.hitT = 0.1;
+    spawnFloatText(en.x, en.y - en.r - 4, `${Math.round(amount)}`, en.armor > 0 ? '#7dd3fc' : '#fef08a');
+    return;
+  }
   let rem = amount;
   let hitArmor = false;
   if (en.armor > 0) {
@@ -3330,9 +3408,13 @@ function damageEnemy(en, amount) {
   if (en.hp <= 0 && !en.dead) {
     en.dead = true;
     const isSemi = en.stage === 'semi';
-    commission += isSemi ? (en.type === 'cluster' ? 28 : 16) : (en.type === 'cluster' ? 15 : 8);
+    const reward = isSemi ? (en.type === 'cluster' ? 28 : 16) : (en.type === 'cluster' ? 15 : 8);
+    const killer = srcId || (mp.active ? mp.myId : null);
+    if (!mp.active || killer === mp.myId) commission += reward;
     const corpseKey = (isSemi && CORPSE_TYPES[`${en.type}_semi`]) ? `${en.type}_semi` : en.type;
-    corpses.push({ x: en.x, y: en.y, rot: Math.random() * Math.PI * 2, type: corpseKey, inTruck: false });
+    const corpseRot = Math.random() * Math.PI * 2;
+    corpses.push({ x: en.x, y: en.y, rot: corpseRot, type: corpseKey, inTruck: false });
+    if (mp.active) mpSend({ type: 'enemy_dead', eid: en.id, x: en.x, y: en.y, key: corpseKey, rot: corpseRot, semi: isSemi ? 1 : 0, reward, killer });
     spawnParticles(en.x, en.y, isSemi ? 24 : 16, isSemi ? '#a855f7' : '#84cc16', 30, 180, 2, 5, 0.25, 0.6);
 
     if (en.type === 'cluster') {
@@ -3891,7 +3973,7 @@ function update(dt) {
     }
     spawnTimer -= dt;
     const maxEnemies = Math.min(120, 18 + round * 4 + (tier >= 1 ? 3 * mult * 2 : 0));
-    if (spawnTimer <= 0 && enemies.length < maxEnemies) {
+    if (spawnTimer <= 0 && enemies.length < maxEnemies && !mpClientMode()) {
       spawnEnemy();
       spawnTimer = tier >= 1 ? Math.max(2.6, 4.4 - round * 0.14) : Math.max(0.85, 2.3 - round * 0.14);
     }
@@ -3905,7 +3987,7 @@ function update(dt) {
     let hit = false;
     for (const en of enemies) {
       if (!en.dead && dist(b.x, b.y, en.x, en.y) < en.r + 5) {
-        damageEnemy(en, b.dmg);
+        if (!b.remote) damageEnemy(en, b.dmg);   // 隊友的子彈由隊友自己結算傷害，避免重複計算
         hit = true;
         break;
       }
@@ -3986,6 +4068,11 @@ function update(dt) {
   // 異蟲 AI 更新
   for (let i = enemies.length - 1; i >= 0; i--) {
     const en = enemies[i];
+    if (mpClientMode()) {
+      if (en.dead) { if (player.trackedTarget === en) player.trackedTarget = null; enemies.splice(i, 1); }
+      else mpMirrorStep(en, dt);
+      continue;
+    }
     if (en.dead) {
       if (player.trackedTarget === en) player.trackedTarget = null;
       enemies.splice(i, 1); continue;
@@ -4057,20 +4144,21 @@ function update(dt) {
       }
     }
 
-    const dPlayer = dist(en.x, en.y, player.x, player.y);
+    const tp = mpPickTarget(en);
+    const dPlayer = dist(en.x, en.y, tp.x, tp.y);
     // 敵人無法穿牆（未損毀車廂或黑市建築）偵測玩家，除非玩家發動攻擊
-    const pCarRect = player.inVehicle ? getCarAtPoint(player.x, player.y) : null;
+    const pCarRect = tp.inVehicle ? getCarAtPoint(tp.x, tp.y) : null;
     const hiddenInIntactCar = Boolean(pCarRect && !pCarRect.car.destroyed);
-    const blockedByWall = hiddenInIntactCar || isLineBlockedByWall(en.x, en.y, player.x, player.y);
+    const blockedByWall = hiddenInIntactCar || isLineBlockedByWall(en.x, en.y, tp.x, tp.y);
     if (dPlayer < 320 && !blockedByWall) en.aggro = true;
     else if (dPlayer > 680) en.aggro = false;
 
     // 若有已損毀的車廂且裡面有物資，附近異蟲也會主動鑽入破壞；否則依玩家位置決定目標
     const breachedCar = carRects.find(r => r.car.destroyed && dist(en.x, en.y, r.x, r.y) < 360);
     const nearestCar = getNearestCar(en.x, en.y);
-    const target = (en.aggro && player.inVehicle)
-      ? (breachedCar ? player : nearestCar)
-      : (en.aggro ? player : (breachedCar ? breachedCar : null));
+    const target = (en.aggro && tp.inVehicle)
+      ? (breachedCar ? tp : nearestCar)
+      : (en.aggro ? tp : (breachedCar ? breachedCar : null));
 
     if (!target) {
       // 荒原自由遊蕩
@@ -4105,15 +4193,15 @@ function update(dt) {
         carRects.forEach(r => {
           if (!r.car.destroyed && pushCircleOutOfRect(en, r.x, r.y, r.w, r.h)) hitCarIdx = r.idx;
         });
-        if (hitCarIdx >= 0 && player.inVehicle) {
+        if (hitCarIdx >= 0 && tp.inVehicle) {
           damageCar(hitCarIdx, en.dmg);
           if (isSemi) {
             effects.push({ type: 'ring', x: en.x, y: en.y, r: en.r + splashR, life: 0.28, maxLife: 0.28, color: '#fb923c', w: 4, expand: true });
             addShake(5.5, 0.16);
           }
           en.dashT = 0;
-        } else if (dist(en.x, en.y, player.x, player.y) < en.r + player.r + splashR) {
-          damagePlayer(en.dmg, en.x, en.y);
+        } else if (dist(en.x, en.y, tp.x, tp.y) < en.r + tp.r + splashR) {
+          hurtTarget(tp, en.dmg, en.x, en.y);
           if (isSemi) {
             effects.push({ type: 'ring', x: en.x, y: en.y, r: en.r + splashR, life: 0.28, maxLife: 0.28, color: '#fb923c', w: 4, expand: true });
             addShake(5, 0.15);
@@ -4152,6 +4240,7 @@ function update(dt) {
             r: isSemi ? 32 : 28,
             dmg: en.dmg
           });
+          if (mpIsHost()) mpSend({ type: 'ebullet', b: { sx: en.x, sy: en.y, tx, ty, dur: clamp(dLob / 310, 0.46, 1.12), hmax: Math.min(72, 26 + dLob * 0.16), r: isSemi ? 32 : 28, dmg: en.dmg } });
           en.burstLeft--;
           en.burstCd = 0.28;
           if (en.burstLeft <= 0) en.atkCd = isSemi ? 2.8 : 2.4;
@@ -4198,8 +4287,8 @@ function update(dt) {
     // 近戰攻擊：攻擊玩家（尖牙半成體範圍與傷害大幅強化）/ 攻擊未損毀車廂 / 進入損毀車廂破壞物資與設施
     if (en.atkCd <= 0) {
       const reach = en.atkRange || 6;
-      if (dist(en.x, en.y, player.x, player.y) < en.r + player.r + reach && (!player.inVehicle || insideDestroyedCar)) {
-        damagePlayer(en.dmg, en.x, en.y);
+      if (dist(en.x, en.y, tp.x, tp.y) < en.r + tp.r + reach && (!tp.inVehicle || insideDestroyedCar)) {
+        hurtTarget(tp, en.dmg, en.x, en.y);
         if (en.type === 'humanoid' && en.stage === 'semi') {
           effects.push({ type: 'arc', x: en.x, y: en.y, ang: en.angle, r: en.r + reach, spread: 1.45, life: 0.2, maxLife: 0.2, color: '#f87171', w: 5 });
         }
@@ -4221,7 +4310,7 @@ function update(dt) {
           spawnFloatText(insideDestroyedCar.x - 60, insideDestroyedCar.y - 26, '煉油中斷!', '#f87171');
           en.atkCd = 2.2;
         }
-      } else if (player.inVehicle && touchedCarIdx >= 0) {
+      } else if (tp.inVehicle && touchedCarIdx >= 0) {
         damageCar(touchedCarIdx, en.dmg);
         en.atkCd = 1.0;
       }
@@ -4277,29 +4366,7 @@ function update(dt) {
     if (f.life <= 0) floatTexts.splice(i, 1);
   }
 
-  // 多人模式 20Hz 狀態廣播（自身位置與載具同步）
-  if (mp.active && mp.connected) {
-    mp.syncAccum += dt;
-    if (mp.syncAccum >= 0.05) {
-      mp.syncAccum = 0;
-      const eqCur = player.eqs[player.eqIdx];
-      mpSend({
-        type: 'player_state',
-        state: {
-          x: player.x, y: player.y, angle: player.angle,
-          hp: player.hp, maxHp: player.maxHp,
-          clsId: player.cls.id, eqId: eqCur ? eqCur.id : 'pistol',
-          inVehicle: player.inVehicle, walkPhase: player.walkPhase
-        }
-      });
-      if (player.inVehicle === 'driver' || (mp.room && mp.room.hostId === mp.myId)) {
-        mpSend({
-          type: 'vehicle_sync',
-          vehicle: { x: vehicle.x, y: vehicle.y, vx: vehicle.vx || 0, fuel: vehicle.fuel, maxFuel: vehicle.maxFuel }
-        });
-      }
-    }
-  }
+  mpNetUpdate(dt);
 
   updateHUD();
 }
@@ -5569,6 +5636,215 @@ function getDefaultWsUrl() {
   return '';
 }
 
+
+// ================= 多人同步：房主權威（敵人／載具血量）與平滑插值 =================
+const MP_ENEMY_TYPES = ['humanoid', 'upper', 'lower', 'armored', 'feeder', 'cluster', 'mini'];
+function mpIsHost() { return !!(mp.active && mp.connected && mp.room && mp.room.hostId === mp.myId); }
+function mpClientMode() { return !!(mp.active && mp.connected && mp.room && mp.room.hostId !== mp.myId); }
+function netAngLerp(a, b, k) {
+  const d = ((b - a + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+  return a + d * k;
+}
+
+// 暈眩／擊退：房主直接套用，客戶端轉送給房主
+function enemyFx(en, stun, dx, dy) {
+  if (mpClientMode() && en.id != null) mpSend({ type: 'enemy_fx', eid: en.id, stun, dx: Math.round(dx), dy: Math.round(dy) });
+  en.stun = Math.max(en.stun || 0, stun);
+  en.x += dx; en.y += dy;
+}
+
+// 房主：挑選最近的目標玩家（含隊友），敵人才會同時追擊所有人
+function mpPickTarget(en) {
+  if (!mp.active || mp.remotePlayers.size === 0) return player;
+  let best = player, bd = dist(en.x, en.y, player.x, player.y);
+  const now = performance.now();
+  mp.remotePlayers.forEach(rp => {
+    if (now - rp.lastSeen > 3000 || rp.hp <= 0) return;
+    const rx = rp.rx !== undefined ? rp.rx : rp.x, ry = rp.ry !== undefined ? rp.ry : rp.y;
+    const d = dist(en.x, en.y, rx, ry);
+    if (d < bd) {
+      bd = d;
+      const px = rp.proxy || (rp.proxy = { r: 10, dashTime: 0, remoteId: rp.id });
+      px.x = rx; px.y = ry; px.inVehicle = rp.inVehicle || null;
+      best = px;
+    }
+  });
+  return best;
+}
+function hurtTarget(tp, amount, fx, fy) {
+  if (!tp || tp === player || !tp.remoteId) { damagePlayer(amount, fx, fy); return; }
+  mpSend({ type: 'player_hit', to: tp.remoteId, amount: Math.round(amount), fx: Math.round(fx), fy: Math.round(fy) });
+}
+
+// 客戶端：敵人插值移動
+function mpMirrorStep(en, dt) {
+  if (en.nx === undefined) return;
+  const k = Math.min(1, dt * 14);
+  const dx = en.nx - en.x, dy = en.ny - en.y;
+  if (dx * dx + dy * dy > 90000) { en.x = en.nx; en.y = en.ny; }
+  else { en.x += dx * k; en.y += dy * k; }
+  en.angle = netAngLerp(en.angle, en.na, Math.min(1, dt * 16));
+  if (Math.abs(dx) + Math.abs(dy) > 0.8) en.legPhase += dt * (en.dashT > 0 ? 24 : 12);
+}
+
+function mpBuildEnemySnapshot() {
+  const list = [];
+  const r1 = v => Math.round(v * 10) / 10;
+  for (const en of enemies) {
+    if (en.dead) continue;
+    if (en.id == null) en.id = nextEnemyId++;
+    list.push([
+      en.id, Math.max(0, MP_ENEMY_TYPES.indexOf(en.type)), en.stage === 'semi' ? 1 : 0,
+      r1(en.x), r1(en.y), Math.round((en.angle || 0) * 100) / 100,
+      r1(en.hp), r1(en.maxHp), en.armor > 0 ? r1(en.armor) : (en.maxArmor ? 0 : -1),
+      Math.round((en.stun || 0) * 100) / 100, en.aggro ? 1 : 0,
+      Math.round((en.telegraph || 0) * 100) / 100, Math.round((en.charge || 0) * 100) / 100,
+      Math.round((en.dashT || 0) * 100) / 100, en.burstLeft || 0, en.bitesLeft || 0
+    ]);
+  }
+  return list;
+}
+
+function mpApplyEnemySnapshot(msg) {
+  if (!vehicle || state !== 'playing') return;
+  if (msg.rd !== round || msg.ln !== currentLane.id) return;   // 區域已切換，忽略舊資料
+  const byId = new Map();
+  enemies.forEach(e => byId.set(e.id, e));
+  const seen = new Set();
+  for (const a of (msg.e || [])) {
+    const id = a[0];
+    seen.add(id);
+    let en = byId.get(id);
+    if (!en) {
+      en = createEnemyEntity(MP_ENEMY_TYPES[a[1]] || 'humanoid', a[3], a[4], a[2] === 1, !!a[10]);
+      en.id = id;
+      en.nx = a[3]; en.ny = a[4]; en.na = a[5];
+      enemies.push(en);
+    }
+    en.nx = a[3]; en.ny = a[4]; en.na = a[5];
+    en.hp = a[6]; en.maxHp = a[7];
+    if (a[8] >= 0 && en.maxArmor) { en.armor = a[8]; en.armorBroken = a[8] <= 0; }
+    en.stun = a[9]; en.aggro = !!a[10];
+    en.telegraph = a[11]; en.charge = a[12]; en.dashT = a[13]; en.burstLeft = a[14];
+    if (en.bitesLeft !== undefined) en.bitesLeft = a[15];
+  }
+  enemies.forEach(e => { if (!seen.has(e.id)) e.dead = true; });
+  // 載具血量由房主結算
+  (msg.cars || []).forEach((c, i) => {
+    const car = vehicle.cars[i];
+    if (!car) return;
+    car.hp = Math.min(car.maxHp, Math.max(0, c[0]));
+    if (c[1] === 1) car.destroyed = true; else if (c[1] === 0 && car.hp > 0) car.destroyed = false;
+  });
+  syncVehicleHpTotals();
+  if (typeof msg.gt === 'number') gameTime = msg.gt;
+  if (typeof msg.re === 'number') regionElapsed = msg.re;
+}
+
+// 把隊友狀態轉成 drawPlayer 能直接畫的物件，讓「自己眼中的自己」與「隊友眼中的自己」完全一致
+function mpUpdateRemoteView(rp, dt) {
+  const v = rp.view || (rp.view = { r: 13.5, carrying: null, aimHit: null, throwT: 0, throwKind: null, eqIdx: 0, eqs: [{ id: 'pistol', cat: '槍枝', reloading: 0, ammo: 1, magSize: 1, reloadTime: 1 }], swing: null, swingDir: 1 });
+  const eqId = rp.eqId || 'pistol';
+  const def = EQUIPMENTS.find(e => e.id === eqId) || EQUIPMENTS[0];
+  const eq = v.eqs[0];
+  if (eq.id !== eqId) { eq.id = eqId; eq.cat = def.cat; eq.reloadTime = def.reloadTime || 1; eq.magSize = def.magSize || 1; eq.ammo = eq.magSize; }
+  v.x = rp.rx; v.y = rp.ry; v.angle = rp.ra;
+  v.walkPhase = rp.walkPhase || 0;
+  v.cls = CLASSES.find(c => c.id === rp.clsId) || CLASSES[0];
+  v.color = /^#[0-9a-fA-F]{6}$/.test(rp.color || '') ? rp.color : DEFAULT_SUIT;
+  v.inVehicle = rp.inVehicle || null;
+  v.dashTime = rp.dsh ? 0.1 : 0;
+  v.muzzleFlash = rp.mf ? 0.05 : 0;
+  v.recoil = rp.rc || 0;
+  v.bashTime = rp.bt ? 0.2 : 0;
+  v.blockT = rp.bl ? 0.15 : 0;
+  v.useT = rp.ut ? 0.3 : 0;
+  v.swingDir = rp.sd || 1;
+  if (rp.sw) {
+    if (!v.swing || v.swing.id !== rp.sw[0] || rp.swStamp !== rp.lastSeen) {
+      v.swing = { id: rp.sw[0], t: rp.sw[1], dur: Math.max(0.05, rp.sw[2]), dir: rp.sw[3] };
+      rp.swStamp = rp.lastSeen;
+    } else {
+      v.swing.t -= dt;
+    }
+  } else if (v.swing) {
+    v.swing.t -= dt;
+  }
+}
+
+function mpNetUpdate(dt) {
+  if (!(mp.active && mp.connected) || !player || !vehicle) return;
+
+  // 平滑隊友位置與面向（避免 20Hz 封包造成跳動、轉向延遲）
+  const kPos = Math.min(1, dt * 16), kAng = Math.min(1, dt * 22);
+  mp.remotePlayers.forEach(rp => {
+    if (rp.rx === undefined) { rp.rx = rp.x; rp.ry = rp.y; rp.ra = rp.angle || 0; }
+    if (Math.abs(rp.x - rp.rx) + Math.abs(rp.y - rp.ry) > 320) { rp.rx = rp.x; rp.ry = rp.y; }
+    else { rp.rx += (rp.x - rp.rx) * kPos; rp.ry += (rp.y - rp.ry) * kPos; }
+    rp.ra = netAngLerp(rp.ra, rp.angle || 0, kAng);
+    mpUpdateRemoteView(rp, dt);
+  });
+
+  // 非駕駛者：載具位置平滑追隨駕駛端（並帶動車內玩家與車上屍體）
+  const iAmDriver = player.inVehicle === 'driver';
+  if (iAmDriver) { vehicle.netX = undefined; vehicle.netY = undefined; }
+  else if (vehicle.netX !== undefined) {
+    const k = Math.min(1, dt * 14);
+    let nx, ny;
+    if (Math.abs(vehicle.netX - vehicle.x) + Math.abs(vehicle.netY - vehicle.y) > 600) { nx = vehicle.netX; ny = vehicle.netY; }
+    else { nx = vehicle.x + (vehicle.netX - vehicle.x) * k; ny = vehicle.y + (vehicle.netY - vehicle.y) * k; }
+    const dx = nx - vehicle.x, dy = ny - vehicle.y;
+    if (dx !== 0 || dy !== 0) {
+      vehicle.x = nx; vehicle.y = ny;
+      if (player.inVehicle === 'rear') { player.x += dx; player.y += dy; }
+      corpses.forEach(c => { if (c.inTruck) { c.x += dx; c.y += dy; } });
+    }
+  }
+
+  // 20Hz：自身狀態；載具由「駕駛」（無駕駛時為房主）廣播
+  mp.syncAccum += dt;
+  if (mp.syncAccum >= 0.05) {
+    mp.syncAccum = 0;
+    const eqCur = player.eqs[player.eqIdx];
+    mpSend({
+      type: 'player_state',
+      state: {
+        x: player.x, y: player.y, angle: player.angle,
+        hp: player.hp, maxHp: player.maxHp,
+        clsId: player.cls.id, eqId: eqCur ? eqCur.id : 'pistol',
+        inVehicle: player.inVehicle, walkPhase: player.walkPhase,
+        color: player.color || DEFAULT_SUIT,
+        mf: player.muzzleFlash > 0 ? 1 : 0, rc: Math.round((player.recoil || 0) * 10) / 10,
+        sw: (player.swing && player.swing.t > 0) ? [player.swing.id, Math.round(player.swing.t * 1000) / 1000, Math.round(player.swing.dur * 1000) / 1000, player.swing.dir] : null,
+        sd: player.swingDir || 1,
+        bt: player.bashTime > 0 ? 1 : 0, bl: player.blockT > 0 ? 1 : 0, ut: player.useT > 0 ? 1 : 0,
+        dsh: player.dashTime > 0 ? 1 : 0
+      }
+    });
+    if (iAmDriver || (!mp.driverId && mpIsHost())) {
+      mpSend({
+        type: 'vehicle_sync',
+        vehicle: { x: vehicle.x, y: vehicle.y, vx: vehicle.vx || 0, fuel: vehicle.fuel, maxFuel: vehicle.maxFuel }
+      });
+    }
+  }
+
+  // 房主：~12Hz 廣播敵人快照與載具血量
+  if (mpIsHost() && state === 'playing') {
+    mp.enemyAccum = (mp.enemyAccum || 0) + dt;
+    if (mp.enemyAccum >= 0.08) {
+      mp.enemyAccum = 0;
+      mpSend({
+        type: 'enemy_sync',
+        rd: round, ln: currentLane.id,
+        gt: Math.round(gameTime * 1000) / 1000, re: Math.round(regionElapsed * 10) / 10,
+        e: mpBuildEnemySnapshot(),
+        cars: vehicle.cars.map(c => [Math.round(c.hp * 10) / 10, c.destroyed ? 1 : 0])
+      });
+    }
+  }
+}
+
 function mpSend(obj) {
   if (mp.ws && mp.ws.readyState === 1) {
     mp.ws.send(JSON.stringify(obj));
@@ -5672,6 +5948,7 @@ function handleMpMessage(msg) {
   } else if (msg.type === 'match_started') {
     mp.room = msg.room;
     mp.active = true;
+    mp.seed = msg.seed || 0;
     mp.remotePlayers.clear();
     document.getElementById('mp-lobby-screen').classList.add('hidden');
     document.getElementById('setup-screen').classList.remove('hidden');
@@ -5686,25 +5963,50 @@ function handleMpMessage(msg) {
   } else if (msg.type === 'driver_changed') {
     mp.driverId = msg.driverId;
   } else if (msg.type === 'player_state') {
-    mp.remotePlayers.set(msg.id, { id: msg.id, name: msg.name, ...msg.state, lastSeen: performance.now() });
+    const prevRp = mp.remotePlayers.get(msg.id);
+    const nrp = { id: msg.id, name: msg.name, ...msg.state, lastSeen: performance.now() };
+    if (prevRp && prevRp.rx !== undefined) { nrp.rx = prevRp.rx; nrp.ry = prevRp.ry; nrp.ra = prevRp.ra; nrp.proxy = prevRp.proxy; }
+    mp.remotePlayers.set(msg.id, nrp);
   } else if (msg.type === 'vehicle_sync' && vehicle && player && player.inVehicle !== 'driver') {
-    const oldX = vehicle.x, oldY = vehicle.y;
-    vehicle.x = msg.vehicle.x;
-    vehicle.y = msg.vehicle.y;
+    vehicle.netX = msg.vehicle.x;
+    vehicle.netY = msg.vehicle.y;
     vehicle.vx = msg.vehicle.vx || 0;
     vehicle.fuel = msg.vehicle.fuel;
     vehicle.maxFuel = msg.vehicle.maxFuel;
-    const dx = vehicle.x - oldX, dy = vehicle.y - oldY;
-    if ((dx !== 0 || dy !== 0) && player.inVehicle === 'rear') {
-      player.x += dx; player.y += dy;
-      corpses.forEach(c => { if (c.inTruck) { c.x += dx; c.y += dy; } });
-    }
   } else if (msg.type === 'action_event' && state === 'playing') {
     const ev = msg.event;
     if (ev && ev.kind === 'shot') {
-      bullets.push({ x: ev.x, y: ev.y, px: ev.x, py: ev.y, sx: ev.x, sy: ev.y, k: ev.gun || 'pistol', vx: ev.vx, vy: ev.vy, dmg: ev.dmg || 18, life: 1.0 });
+      bullets.push({ x: ev.x, y: ev.y, px: ev.x, py: ev.y, sx: ev.x, sy: ev.y, k: ev.gun || 'pistol', vx: ev.vx, vy: ev.vy, dmg: ev.dmg || 18, life: 1.0, remote: true });
     }
+  } else if (msg.type === 'enemy_sync') {
+    if (mpClientMode()) mpApplyEnemySnapshot(msg);
+  } else if (msg.type === 'enemy_hit') {
+    if (mpIsHost() && state === 'playing') {
+      const en = enemies.find(e => e.id === msg.eid && !e.dead);
+      if (en) damageEnemy(en, msg.amount, msg.from);
+    }
+  } else if (msg.type === 'enemy_fx') {
+    if (mpIsHost() && state === 'playing') {
+      const en = enemies.find(e => e.id === msg.eid && !e.dead);
+      if (en) { en.stun = Math.max(en.stun || 0, msg.stun || 0); en.x = clamp(en.x + (msg.dx || 0), 30, WORLD.w - 30); en.y = clamp(en.y + (msg.dy || 0), 30, WORLD.h - 30); }
+    }
+  } else if (msg.type === 'enemy_dead') {
+    if (mpClientMode() && state === 'playing') {
+      const en = enemies.find(e => e.id === msg.eid);
+      if (en) en.dead = true;
+      corpses.push({ x: msg.x, y: msg.y, rot: msg.rot || 0, type: msg.key, inTruck: false });
+      spawnParticles(msg.x, msg.y, msg.semi ? 24 : 16, msg.semi ? '#a855f7' : '#84cc16', 30, 180, 2, 5, 0.25, 0.6);
+      if (msg.killer === mp.myId) commission += msg.reward || 0;
+    }
+  } else if (msg.type === 'ebullet') {
+    if (mpClientMode() && state === 'playing' && msg.b) {
+      const b = msg.b;
+      eBullets.push({ lob: true, sx: b.sx, sy: b.sy, x: b.sx, y: b.sy, tx: b.tx, ty: b.ty, t: 0, dur: b.dur, hmax: b.hmax, r: b.r, dmg: b.dmg });
+    }
+  } else if (msg.type === 'player_hit') {
+    if (state === 'playing' && player) damagePlayer(msg.amount || 0, msg.fx || 0, msg.fy || 0);
   } else if (msg.type === 'travel_sync' && state === 'playing') {
+    if (msg.round) round = Math.max(1, msg.round - 1);   // 與發起者對齊區段數（地圖種子依此產生）
     beginTravel(msg.laneId, msg.laneName, true);
   }
 }
@@ -5846,6 +6148,7 @@ function buildSaveData() {
       thirstWarnLv: player.thirstWarnLv || 0,
       speed: player.speed, angle: player.angle,
       clsId: player.cls ? player.cls.id : 'shooter',
+      color: player.color || selectedColor,
       eqs: player.eqs, eqIdx: player.eqIdx,
       items: player.items, itemIdx: player.itemIdx,
       bagGrid: player.bagGrid,
@@ -5987,6 +6290,7 @@ function applySaveData(data) {
   player = {
     ...data.player,
     cls: clsObj,
+    color: /^#[0-9a-fA-F]{6}$/.test(data.player.color || '') ? data.player.color : selectedColor,
     r: 13.5,
     maxHp: Math.max(1, num(data.player.maxHp, 100)),
     hp: clamp(num(data.player.hp, 100), 1, Math.max(1, num(data.player.maxHp, 100))),
@@ -6523,8 +6827,12 @@ function drawVehicleRoof(v, forceAlpha = null) {
   ctx.restore();
 }
 
+let _suitMid = '#ca8a04', _suitDark = '#854d0e';
 function drawPlayer(p) {
   const curEq = p.eqs[p.eqIdx];
+  const suit = p.color || DEFAULT_SUIT;
+  _suitMid = shadeColor(suit, -0.22);
+  _suitDark = shadeColor(suit, -0.5);
   ctx.save();
   ctx.translate(p.x, p.y);
   ctx.rotate(p.angle);
@@ -6548,8 +6856,8 @@ function drawPlayer(p) {
   ctx.fillRect(-14, -9.5, 2, 19); // 束帶
 
   // 3. 霧黃末日密封防護衣軀幹與橡膠護肩
-  ctx.fillStyle = '#eab308';
-  ctx.strokeStyle = '#854d0e';
+  ctx.fillStyle = suit;
+  ctx.strokeStyle = _suitDark;
   ctx.lineWidth = 1.8;
   ctx.beginPath(); ctx.ellipse(0, 0, 10.5, 12.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   // 雙側黑色護肩與職業色識別條
@@ -6561,7 +6869,7 @@ function drawPlayer(p) {
   ctx.fillRect(-4,  9.5, 5, 2);
 
   const drawArm = (x1, y1, x2, y2) => {
-    ctx.strokeStyle = '#ca8a04'; ctx.lineWidth = 4.6; ctx.lineCap = 'round';
+    ctx.strokeStyle = _suitMid; ctx.lineWidth = 4.6; ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
     ctx.fillStyle = '#18181b';
     ctx.beginPath(); ctx.arc(x2, y2, 3, 0, Math.PI * 2); ctx.fill();
@@ -6583,8 +6891,8 @@ function drawPlayer(p) {
   if (p.throwT > 0 && !p.carrying && p.inVehicle !== 'driver') fxDrawThrowArm(p);
 
   // 5. 防護頭盔、雙側濾毒罐與全景護目面罩
-  ctx.fillStyle = p.dashTime > 0 ? '#7dd3fc' : '#facc15';
-  ctx.strokeStyle = '#713f12';
+  ctx.fillStyle = p.dashTime > 0 ? '#7dd3fc' : shadeColor(suit, 0.22);
+  ctx.strokeStyle = shadeColor(suit, -0.6);
   ctx.lineWidth = 1.5;
   ctx.beginPath(); ctx.arc(1, 0, 7.6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   // 濾毒罐
@@ -6607,9 +6915,9 @@ function fxArm(x1, y1, x2, y2, bend, maxLen = 40) {
   const l = Math.hypot(dx, dy) || 1;
   const ex = (x1 + x2) / 2 + (-dy / l) * bend, ey = (y1 + y2) / 2 + (dx / l) * bend;
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  ctx.strokeStyle = '#854d0e'; ctx.lineWidth = 5.4;
+  ctx.strokeStyle = _suitDark; ctx.lineWidth = 5.4;
   ctx.beginPath(); ctx.moveTo(x1, y1); ctx.quadraticCurveTo(ex, ey, x2, y2); ctx.stroke();
-  ctx.strokeStyle = '#ca8a04'; ctx.lineWidth = 3.7;
+  ctx.strokeStyle = _suitMid; ctx.lineWidth = 3.7;
   ctx.beginPath(); ctx.moveTo(x1, y1); ctx.quadraticCurveTo(ex, ey, x2, y2); ctx.stroke();
   ctx.fillStyle = '#18181b'; ctx.strokeStyle = '#52525b'; ctx.lineWidth = 0.8;
   ctx.beginPath(); ctx.arc(x2, y2, 3.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
@@ -8735,22 +9043,13 @@ function render() {
   // 多人連線隊友模型與名稱血條
   if (mp.active && mp.remotePlayers.size > 0) {
     mp.remotePlayers.forEach(rp => {
-      const cls = CLASSES.find(c => c.id === rp.clsId) || CLASSES[0];
-      ctx.save();
-      ctx.translate(rp.x, rp.y);
-      ctx.rotate(rp.angle || 0);
-      ctx.fillStyle = '#3f3f46';
-      roundRect(ctx, -14, -9, 10, 18, 3); ctx.fill();
-      ctx.fillStyle = '#eab308'; ctx.strokeStyle = cls.color; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.ellipse(0, 0, 10, 12, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = cls.color;
-      ctx.beginPath(); ctx.arc(2, 0, 6.5, 0, Math.PI * 2); ctx.fill();
-      ctx.restore();
+      const rx = rp.rx !== undefined ? rp.rx : rp.x, ry = rp.ry !== undefined ? rp.ry : rp.y;
+      if (rp.view) drawPlayer(rp.view);
       ctx.fillStyle = '#e0f2fe'; ctx.font = '700 10px "Inter", "Microsoft JhengHei"'; ctx.textAlign = 'center';
-      ctx.fillText(rp.name || '隊友', rp.x, rp.y - 22);
+      ctx.fillText(rp.name || '隊友', rx, ry - 22);
       const pct = Math.max(0, (rp.hp || 100) / (rp.maxHp || 100));
-      ctx.fillStyle = 'rgba(15,23,42,0.85)'; ctx.fillRect(rp.x - 16, rp.y - 19, 32, 4);
-      ctx.fillStyle = '#34d399'; ctx.fillRect(rp.x - 16, rp.y - 19, 32 * pct, 4);
+      ctx.fillStyle = 'rgba(15,23,42,0.85)'; ctx.fillRect(rx - 16, ry - 19, 32, 4);
+      ctx.fillStyle = '#34d399'; ctx.fillRect(rx - 16, ry - 19, 32 * pct, 4);
     });
   }
 

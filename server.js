@@ -4,7 +4,7 @@ const { WebSocketServer } = require('ws');
 
 const PORT = process.env.PORT || 3000;
 // 房間人數不設上限（maxPlayers 以 null 表示無限制）
-const MAX_MSGS_PER_SEC = 80;               // 單一連線每秒訊息上限（玩家狀態約 20Hz）
+const MAX_MSGS_PER_SEC = 160;              // 單一連線每秒訊息上限（玩家狀態 20Hz + 載具 20Hz + 房主敵人快照 ~12Hz + 事件）
 const VALID_CLASSES = new Set(['guard', 'vanguard', 'support', 'shooter', 'lancer']);
 const VALID_LANES = new Set(['fuel', 'trade', 'village', 'scavenge']);
 const VALID_GUNS = new Set(['pistol', 'smg', 'rifle']);
@@ -20,7 +20,7 @@ app.get('/health', (_req, res) => {
 });
 
 const server = http.createServer(app);
-const wss = new WebSocketServer({ server, maxPayload: 16 * 1024 });
+const wss = new WebSocketServer({ server, maxPayload: 64 * 1024 });
 
 let nextClientId = 1;
 /** @type {Map<string, any>} */
@@ -127,7 +127,16 @@ function sanitizePlayerState(st) {
     clsId: VALID_CLASSES.has(st.clsId) ? st.clsId : 'shooter',
     eqId: String(st.eqId || 'pistol').slice(0, 16),
     inVehicle: st.inVehicle === 'driver' || st.inVehicle === 'rear' ? st.inVehicle : null,
-    walkPhase: num(st.walkPhase)
+    walkPhase: num(st.walkPhase),
+    // 外觀同步：自訂顏色與動作狀態，讓所有人看到的角色一致
+    color: /^#[0-9a-fA-F]{6}$/.test(st.color || '') ? st.color : '#eab308',
+    mf: st.mf ? 1 : 0,
+    rc: Math.min(12, Math.max(0, num(st.rc))),
+    sw: Array.isArray(st.sw) && st.sw.length === 4
+      ? [String(st.sw[0] || '').slice(0, 16), Math.min(2, Math.max(0, num(st.sw[1]))), Math.min(2, Math.max(0.05, num(st.sw[2], 0.2))), num(st.sw[3]) < 0 ? -1 : 1]
+      : null,
+    sd: num(st.sd) < 0 ? -1 : 1,
+    bt: st.bt ? 1 : 0, bl: st.bl ? 1 : 0, ut: st.ut ? 1 : 0, dsh: st.dsh ? 1 : 0
   };
 }
 
@@ -305,6 +314,84 @@ wss.on('connection', (ws) => {
           }
         }, ws);
       }
+      return;
+    }
+
+    // ===== 房主權威同步：敵人快照、傷害回報、死亡事件、毒酸彈、玩家受傷 =====
+    if (msg.type === 'enemy_sync') {
+      if (room.hostId !== client.id) return;
+      const e = Array.isArray(msg.e)
+        ? msg.e.slice(0, 200).map(a => (Array.isArray(a) ? a.slice(0, 16).map(n => num(n)) : null)).filter(Boolean)
+        : [];
+      const cars = Array.isArray(msg.cars)
+        ? msg.cars.slice(0, 8).map(c => [num(c && c[0]), num(c && c[1])])
+        : [];
+      broadcastRoom(room, {
+        type: 'enemy_sync',
+        rd: Math.floor(num(msg.rd, 1)),
+        ln: String(msg.ln || '').slice(0, 12),
+        gt: num(msg.gt), re: num(msg.re),
+        e, cars
+      }, ws);
+      return;
+    }
+
+    if (msg.type === 'enemy_hit' || msg.type === 'enemy_fx') {
+      // 客戶端 → 房主：回報對敵人造成的傷害／暈眩／擊退，由房主統一結算
+      if (room.hostId === client.id) return;
+      const host = room.members.get(room.hostId);
+      if (!host) return;
+      const out = { type: msg.type, from: client.id, eid: Math.floor(num(msg.eid, -1)) };
+      if (msg.type === 'enemy_hit') {
+        out.amount = Math.min(200, Math.max(0, num(msg.amount)));
+      } else {
+        out.stun = Math.min(3, Math.max(0, num(msg.stun)));
+        out.dx = Math.min(90, Math.max(-90, num(msg.dx)));
+        out.dy = Math.min(90, Math.max(-90, num(msg.dy)));
+      }
+      safeSend(host.ws, out);
+      return;
+    }
+
+    if (msg.type === 'enemy_dead') {
+      if (room.hostId !== client.id) return;
+      broadcastRoom(room, {
+        type: 'enemy_dead',
+        eid: Math.floor(num(msg.eid, -1)),
+        x: num(msg.x), y: num(msg.y),
+        key: String(msg.key || 'humanoid').slice(0, 24),
+        rot: num(msg.rot), semi: msg.semi ? 1 : 0,
+        reward: Math.min(100, Math.max(0, num(msg.reward))),
+        killer: String(msg.killer || '').slice(0, 8)
+      }, ws);
+      return;
+    }
+
+    if (msg.type === 'ebullet') {
+      if (room.hostId !== client.id) return;
+      const b = msg.b || {};
+      broadcastRoom(room, {
+        type: 'ebullet',
+        b: {
+          sx: num(b.sx), sy: num(b.sy), tx: num(b.tx), ty: num(b.ty),
+          dur: Math.min(2, Math.max(0.2, num(b.dur, 0.6))),
+          hmax: Math.min(120, Math.max(0, num(b.hmax))),
+          r: Math.min(60, Math.max(4, num(b.r, 28))),
+          dmg: Math.min(60, Math.max(0, num(b.dmg)))
+        }
+      }, ws);
+      return;
+    }
+
+    if (msg.type === 'player_hit') {
+      if (room.hostId !== client.id) return;
+      const target = room.members.get(String(msg.to || ''));
+      if (!target || target.id === client.id) return;
+      safeSend(target.ws, {
+        type: 'player_hit',
+        amount: Math.min(80, Math.max(0, num(msg.amount))),
+        fx: num(msg.fx), fy: num(msg.fy)
+      });
       return;
     }
 
