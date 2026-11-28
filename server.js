@@ -264,6 +264,7 @@ wss.on('connection', (ws) => {
         commission: 40,
         members: new Map([[client.id, client]])
       };
+      room.claimedCorpses = new Set();
       rooms.set(code, room);
       safeSend(ws, { type: 'room_joined', room: getRoomSnapshot(room) });
       return;
@@ -412,6 +413,23 @@ wss.on('connection', (ws) => {
 
     if (msg.type === 'world_op') {
       if (msg.op && typeof msg.op === 'object') {
+        if (!room.claimedCorpses) room.claimedCorpses = new Set();
+        const op = msg.op;
+        if (op.kind === 'corpse_remove' && op.kid) {
+          const kid = String(op.kid).slice(0, 64);
+          if (room.claimedCorpses.has(kid)) {
+            // 該具屍體已被其他玩家／奴隸／無人機搶先領取，駁回重複拾取並通知還原
+            safeSend(ws, { type: 'corpse_claim_denied', kid });
+            return;
+          }
+          room.claimedCorpses.add(kid);
+          if (room.claimedCorpses.size > 2000) {
+            const first = room.claimedCorpses.values().next().value;
+            room.claimedCorpses.delete(first);
+          }
+        } else if (op.kind === 'corpse_add' && op.corpse && op.corpse.id) {
+          room.claimedCorpses.delete(String(op.corpse.id).slice(0, 64));
+        }
         broadcastRoom(room, { type: 'world_op', from: client.id, op: msg.op }, ws);
       }
       return;
@@ -485,13 +503,17 @@ wss.on('connection', (ws) => {
 
     if (msg.type === 'enemy_dead') {
       if (room.hostId !== client.id) return;
+      const eid = Math.floor(num(msg.eid, -1));
+      const kid = String(msg.kid || `k_e_${eid}`).slice(0, 64);
+      if (room.claimedCorpses) room.claimedCorpses.delete(kid);
       broadcastRoom(room, {
         type: 'enemy_dead',
-        eid: Math.floor(num(msg.eid, -1)),
+        eid,
+        kid,
         x: num(msg.x), y: num(msg.y),
         key: String(msg.key || 'humanoid').slice(0, 24),
         rot: num(msg.rot), semi: msg.semi ? 1 : 0,
-        reward: Math.min(100, Math.max(0, num(msg.reward))),
+        reward: Math.min(10000, Math.max(0, num(msg.reward))),
         killer: String(msg.killer || '').slice(0, 8)
       }, ws);
       return;
@@ -539,6 +561,7 @@ wss.on('connection', (ws) => {
     }
 
     if (msg.type === 'travel_sync') {
+      if (room.claimedCorpses) room.claimedCorpses.clear();
       // 由伺服器統一裁決換地圖，並廣播給包含駕駛者在內的「全體成員」，徹底杜絕區段不同步
       const canTravel = room.driverId === client.id || (!room.driverId && room.hostId === client.id);
       if (!canTravel || !VALID_LANES.has(msg.laneId)) {

@@ -2071,7 +2071,8 @@ function startRoundCore(laneId, laneName) {
   // 跨區保留車廂地板堆放的異蟲屍體
   const keptCorpses = corpses
     .filter(c => c.inTruck)
-    .map(c => ({
+    .map((c, idx) => ({
+      id: c.id || `k_keep_${round}_${idx}_${Math.round(c.x - oldVx)}_${Math.round(c.y - oldVy)}`,
       x: c.x - oldVx + vehicle.x,
       y: c.y - oldVy + vehicle.y,
       rot: c.rot,
@@ -2811,7 +2812,7 @@ function triggerInteract() {
     if (dist(player.x, player.y, corpses[i].x, corpses[i].y) < 42) {
       const picked = corpses.splice(i, 1)[0];
       if (mp.active && picked.id) mpSend({ type: 'world_op', op: { kind: 'corpse_remove', kid: picked.id } });
-      player.carrying = { type: picked.type || 'humanoid', rot: picked.rot || 0 };
+      player.carrying = { type: picked.type || 'humanoid', rot: picked.rot || 0, kid: picked.id || null };
       const cMeta = CORPSE_TYPES[player.carrying.type] || CORPSE_TYPES.humanoid;
       showMsg(`已扛起「${cMeta.name}」（黑市價 ${cMeta.price} / 煉油 +${cMeta.fuel}）`);
       return;
@@ -3929,7 +3930,7 @@ function damageEnemy(en, amount, srcId) {
       ? `${en.type}_adult`
       : ((isSemi && CORPSE_TYPES[`${en.type}_semi`]) ? `${en.type}_semi` : en.type);
     const corpseRot = Math.random() * Math.PI * 2;
-    const corpseId = `k_${mp.myId || 'L'}_${worldObjSeq++}`;
+    const corpseId = (en.id != null) ? `k_e_${en.id}` : `k_${mp.myId || 'L'}_${worldObjSeq++}`;
     corpses.push({ id: corpseId, x: en.x, y: en.y, rot: corpseRot, type: corpseKey, inTruck: false });
     if (mp.active) mpSend({ type: 'enemy_dead', eid: en.id, kid: corpseId, x: en.x, y: en.y, key: corpseKey, rot: corpseRot, semi: (isSemi || isAdult) ? 1 : 0, reward, killer });
     spawnParticles(en.x, en.y, isAdult ? 32 : (isSemi ? 24 : 16), isAdult ? '#f43f5e' : (isSemi ? '#a855f7' : '#84cc16'), 30, 190, 2, 5.5, 0.25, 0.65);
@@ -5311,11 +5312,14 @@ function beginTravel(laneId, laneName, fromRemote = false) {
         }
       }
     });
-    for (let i = corpses.length - 1; i >= 0; i--) {
-      const c = corpses[i];
-      if (c.inTruck && c.x >= r.left - 8 && c.x <= r.right + 8 && Math.random() < 0.5) {
-        corpses.splice(i, 1);
-        lostCorpses++;
+    if (!mpClientMode()) {
+      for (let i = corpses.length - 1; i >= 0; i--) {
+        const c = corpses[i];
+        if (c.inTruck && c.x >= r.left - 8 && c.x <= r.right + 8 && Math.random() < 0.5) {
+          const lostC = corpses.splice(i, 1)[0];
+          if (mp.active && lostC && lostC.id) mpSend({ type: 'world_op', op: { kind: 'corpse_remove', kid: lostC.id } });
+          lostCorpses++;
+        }
       }
     }
     if (lostItems > 0 || lostCorpses > 0) {
@@ -5989,7 +5993,7 @@ function updateHelperDrone(dt) {
       } else {
         const picked = corpses.splice(bestIdx, 1)[0];
         if (mp.active && picked.id) mpSend({ type: 'world_op', op: { kind: 'corpse_remove', kid: picked.id } });
-        dr.carrying = { type: picked.type || 'humanoid' };
+        dr.carrying = { type: picked.type || 'humanoid', kid: picked.id || null };
         spawnFloatText(dr.x, dr.y - 16, '🛸 已多撿 1 具屍體', '#38bdf8');
       }
       return;
@@ -6494,7 +6498,7 @@ function updateSlaves(dt) {
           if (bestD < 26) {
             const picked = corpses.splice(bestIdx, 1)[0];
             if (mp.active && picked.id) mpSend({ type: 'world_op', op: { kind: 'corpse_remove', kid: picked.id } });
-            s.carrying = { type: picked.type || 'humanoid' };
+            s.carrying = { type: picked.type || 'humanoid', kid: picked.id || null };
           } else {
             const a = Math.atan2(bestC.y - s.y, bestC.x - s.x);
             vx = Math.cos(a); vy = Math.sin(a);
@@ -6889,7 +6893,8 @@ window.sellResource = function(key) {
     for (let i = corpses.length - 1; i >= 0; i--) {
       if (corpses[i].inTruck) {
         gained += (CORPSE_TYPES[corpses[i].type] || CORPSE_TYPES.humanoid).price;
-        corpses.splice(i, 1);
+        const soldC = corpses.splice(i, 1)[0];
+        if (mp.active && soldC && soldC.id) mpSend({ type: 'world_op', op: { kind: 'corpse_remove', kid: soldC.id } });
         removed++;
       }
     }
@@ -6900,7 +6905,8 @@ window.sellResource = function(key) {
     const cMeta = CORPSE_TYPES[ctype] || CORPSE_TYPES.humanoid;
     const idx = corpses.findIndex(c => c.inTruck && (c.type || 'humanoid') === ctype);
     if (idx < 0) { showMsg(`車廂內沒有 ${cMeta.name}`); return; }
-    corpses.splice(idx, 1);
+    const soldOne = corpses.splice(idx, 1)[0];
+    if (mp.active && soldOne && soldOne.id) mpSend({ type: 'world_op', op: { kind: 'corpse_remove', kid: soldOne.id } });
     commission += cMeta.price;
     showMsg(`倒賣 1 具 ${cMeta.name}，獲得 ${cMeta.price} 傭金`);
   } else {
@@ -8036,6 +8042,20 @@ function handleMpMessage(msg) {
     if (gasStation && typeof msg.vehicle.fuelReserve === 'number') gasStation.fuelReserve = msg.vehicle.fuelReserve;
   } else if (msg.type === 'vehicle_full_sync' && vehicle) {
     applyMpVehicleData(msg.data);
+  } else if (msg.type === 'corpse_claim_denied' && msg.kid) {
+    // 伺服器判定該具屍體已被隊友搶先拾取，立即撤銷本地重複搬運狀態
+    if (player && player.carrying && player.carrying.kid === msg.kid) {
+      player.carrying = null;
+      showMsg('該具屍體已被隊友搶先拾取');
+    }
+    if (player && player.helperDrone && player.helperDrone.carrying && player.helperDrone.carrying.kid === msg.kid) {
+      player.helperDrone.carrying = null;
+    }
+    slaves.forEach(s => {
+      if (s.carrying && s.carrying.kid === msg.kid) s.carrying = null;
+    });
+    const dupIdx = corpses.findIndex(c => c.id === msg.kid);
+    if (dupIdx >= 0) corpses.splice(dupIdx, 1);
   } else if (msg.type === 'world_op' && vehicle && state !== 'menu' && state !== 'setup') {
     const op = msg.op;
     if (op.kind === 'crate_remove') {
@@ -8155,7 +8175,7 @@ function handleMpMessage(msg) {
     if (mpClientMode() && vehicle && state !== 'menu' && state !== 'setup') {
       const en = enemies.find(e => e.id === msg.eid);
       if (en) en.dead = true;
-      const kid = msg.kid || `k_${msg.eid}`;
+      const kid = msg.kid || `k_e_${msg.eid}`;
       if (!corpses.some(c => c.id === kid)) {
         corpses.push({ id: kid, x: msg.x, y: msg.y, rot: msg.rot || 0, type: msg.key, inTruck: false });
       }
