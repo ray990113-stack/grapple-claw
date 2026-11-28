@@ -1057,6 +1057,18 @@
   </div>
 </div>
 
+<!-- 奴隸指揮與裝備管理介面 -->
+<div id="slave-screen" class="overlay hidden">
+  <div class="panel" style="max-width:720px;">
+    <div class="panel-header">
+      <h1 id="slave-modal-title">⛓ 奴隸指揮與配備</h1>
+      <span class="badge" id="slave-modal-badge">SLAVE COMMAND · [ESC] 關閉</span>
+    </div>
+    <div id="slave-modal-body"></div>
+    <button class="btn" style="margin-top:14px;width:100%;text-align:center;" onclick="closeSlaveScreen()">關閉奴隸介面 [ESC]</button>
+  </div>
+</div>
+
 <!-- 結算畫面 -->
 <div id="gameover-screen" class="overlay hidden">
   <div class="panel" style="max-width:440px;text-align:center;">
@@ -1080,13 +1092,18 @@ const EQUIPMENTS = [
   { id: 'pistol',      name: '手槍',   cat: '槍枝', cd: 0.34, price: 35, desc: '中距離精準單發射擊' },
   { id: 'smg',         name: '衝鋒槍', cat: '槍枝', cd: 0.11, magSize: 30, reloadTime: 1.5, auto: true, price: 65, shopOnly: true, desc: '極快全自動射速，每30發換彈' },
   { id: 'rifle',       name: '步槍',   cat: '槍枝', cd: 0.18, magSize: 40, reloadTime: 1.8, auto: true, price: 85, shopOnly: true, desc: '穩定連發高傷，每40發換彈' },
+  { id: 'sniper',      name: '狙擊槍', cat: '槍枝', cd: 1.15, magSize: 5,  reloadTime: 2.3, auto: false, price: 105, shopOnly: true, desc: '超長射程極致精準高傷，可貫穿最多 3 隻異蟲，每5發換彈' },
+  { id: 'rocket',      name: '火箭筒', cat: '槍枝', cd: 1.65, magSize: 1,  reloadTime: 2.2, auto: false, price: 135, shopOnly: true, desc: '發射高爆火箭彈，命中或達極限距離造成大範圍毀滅爆破' },
   { id: 'shield',      name: '防爆盾', cat: '護具', cd: 0.75, price: 50, desc: '未點擊自動格擋，點擊推擊擊退' },
   { id: 'heavyshield', name: '重盾',   cat: '護具', cd: 1.15, price: 80, shopOnly: true, desc: '持盾移速大幅降低，超大防禦角度與減傷、重擊擊飛' },
   { id: 'medkit',      name: '醫療包', cat: '輔具', cd: 2.20, price: 45, desc: '點擊立即回復自身 25 HP' },
+  { id: 'drone',       name: '輔助無人機', cat: '輔具', cd: 1.20, price: 110, shopOnly: true, desc: '裝備於裝備格即自動召喚跟隨，可自動幫忙多撿並搬運 1 具異蟲屍體回車廂' },
   { id: 'dagger',      name: '匕首',   cat: '短兵', cd: 0.24, price: 35, desc: '極高速近戰弧形斬擊' },
   { id: 'fireaxe',     name: '消防斧', cat: '短兵', cd: 0.42, price: 55, shopOnly: true, desc: '中短距沉重揮砍，攻速快且具擊退力' },
+  { id: 'knuckles',    name: '指虎',   cat: '短兵', cd: 0.16, price: 45, shopOnly: true, desc: '超高速貼身雙拳連擊，附帶輕微擊退效果' },
   { id: 'spear',       name: '長槍',   cat: '長兵', cd: 1.05, price: 55, desc: '長距離直線貫穿突刺（冷卻較長）' },
-  { id: 'poleaxe',     name: '長柄斧', cat: '長兵', cd: 1.38, price: 85, shopOnly: true, desc: '大範圍重型橫掃揮砍，高傷擊退（長冷卻）' }
+  { id: 'poleaxe',     name: '長柄斧', cat: '長兵', cd: 1.38, price: 85, shopOnly: true, desc: '大範圍重型橫掃揮砍，高傷擊退（長冷卻）' },
+  { id: 'hammer',      name: '重槌',   cat: '長兵', cd: 1.55, price: 95, shopOnly: true, desc: '沉重雙手戰槌重擊，大範圍高傷害並震暈擊飛周圍異蟲' }
 ];
 
 const ITEMS = [
@@ -1256,7 +1273,7 @@ const STO_COLS = 10, STO_ROWS = 6;  // 倉庫 10×6 = 60 格
 const BASE_TRAVEL_FUEL = 15;
 const TRAILER_W = 156;
 const CAR_GAP = 14;
-const MAX_CARS = 3;
+const MAX_CARS = Infinity; // 車廂數量無上限
 const MAX_FACILITIES_PER_CAR = 2;
 let activeStorageKey = 'storage:0:1';
 
@@ -1304,6 +1321,9 @@ let dragInvState = null;
 let brokerSellQueue = [];
 let activeFreezerFac = null;
 let activeChemlabFac = null;
+let slaves = [];
+let nextSlaveId = 1;
+let activeSlave = null;
 let regionElapsed = 0;
 let spawnTierAnnounced = 0;
 let thrown = [];
@@ -1352,12 +1372,29 @@ function spawnFloatText(x, y, text, color) {
 }
 
 function makeEqInstance(eq) {
-  return {
+  const mods = eq.mods ? { ...eq.mods } : { dmgLv: 0, cdLv: 0, magLv: 0, relLv: 0, rngLv: 0 };
+  const inst = {
     ...eq,
+    mods,
     curCd: 0,
-    ammo: eq.magSize ? eq.magSize : null,
+    ammo: null,
     reloading: 0
   };
+  if (eq.magSize) inst.ammo = getEqMagSize(inst);
+  return inst;
+}
+
+function getBodyDmgMult() { return 1 + ((player && player.bodyMods && player.bodyMods.dmg) || 0) * 0.12; }
+function getBodySpeedBonus() { return ((player && player.bodyMods && player.bodyMods.spd) || 0) * 12; }
+function getBodyAspdMult() { return 1 + ((player && player.bodyMods && player.bodyMods.aspd) || 0) * 0.10; }
+function getEqDmgMult(eq) { return 1 + ((eq && eq.mods && eq.mods.dmgLv) || 0) * 0.18; }
+function getEqCdMult(eq) { return Math.max(0.40, 1 - ((eq && eq.mods && eq.mods.cdLv) || 0) * 0.10); }
+function getEqRelMult(eq) { return Math.max(0.42, 1 - ((eq && eq.mods && eq.mods.relLv) || 0) * 0.12); }
+function getEqRngMult(eq) { return 1 + ((eq && eq.mods && eq.mods.rngLv) || 0) * 0.12; }
+function getEqMagSize(eq) {
+  if (!eq || !eq.magSize) return null;
+  const lv = (eq.mods && eq.mods.magLv) || 0;
+  return eq.magSize + Math.max(1, Math.round(eq.magSize * 0.25)) * lv;
 }
 
 // ================= 三角洲風格網格背包工具 =================
@@ -1387,7 +1424,7 @@ function findSpotInGrid(grid, baseW, baseH) {
 }
 
 function getEquipGridSize(eqId) {
-  if (eqId === 'pistol' || eqId === 'dagger' || eqId === 'medkit') return { w: 1, h: 1 };
+  if (eqId === 'pistol' || eqId === 'dagger' || eqId === 'medkit' || eqId === 'knuckles' || eqId === 'drone') return { w: 1, h: 1 };
   return { w: 2, h: 1 };
 }
 
@@ -1399,7 +1436,7 @@ function getInvItemMeta(invItem) {
     const eqId = type.slice(3);
     const eq = EQUIPMENTS.find(e => e.id === eqId);
     const sz = getEquipGridSize(eqId);
-    const icons = { pistol: '🔫', smg: '🔫', rifle: '🔫', shield: '🛡', heavyshield: '🛡', medkit: '🩹', dagger: '🗡', fireaxe: '🪓', spear: '🔱', poleaxe: '🪓' };
+    const icons = { pistol: '🔫', smg: '🔫', rifle: '🔫', sniper: '🎯', rocket: '🚀', shield: '🛡', heavyshield: '🛡', medkit: '🩹', drone: '🛸', dagger: '🗡', fireaxe: '🪓', knuckles: '🥊', spear: '🔱', poleaxe: '🪓', hammer: '🔨' };
     const ammoTxt = (invItem && invItem.eqData && eq && eq.magSize) ? `（彈藥 ${invItem.eqData.ammo}/${eq.magSize}）` : '';
     return {
       kind: 'equipment',
@@ -1796,7 +1833,7 @@ function generateRoadProps(laneId) {
     const y = north ? (80 + Math.random() * (roadTop - 160)) : (roadBot + 90 + Math.random() * (WORLD.h - roadBot - 160));
     // 避開加油站前院、黑市廣場與廢棄村落房屋
     if (laneId === 'fuel' && x > WORLD.w / 2 - 340 && x < WORLD.w / 2 + 340 && y < roadTop + 20 && y > roadTop - 340) continue;
-    if (laneId === 'trade' && x > WORLD.w / 2 - 640 && x < WORLD.w / 2 + 640 && y < roadTop + 20 && y > roadTop - 375) continue;
+    if (laneId === 'trade' && x > WORLD.w / 2 - 520 && x < WORLD.w / 2 + 520 && y < roadTop + 20 && y > roadTop - 340) continue;
     if (villageHouses.some(h => Math.abs(x - h.x) < h.w / 2 + 38 && Math.abs(y - h.y) < h.h / 2 + 38)) continue;
 
     if (laneId === 'scavenge') {
@@ -1882,8 +1919,12 @@ function startGame() {
     bugDashTime: 0,
     bugDashDx: 0,
     bugDashDy: 0,
-    bugDashHit: null
+    bugDashHit: null,
+    bodyMods: { dmg: 0, spd: 0, aspd: 0, hp: 0, surv: 0 },
+    helperDrone: null
   };
+  slaves = [];
+  nextSlaveId = 1;
 
   round = 1;
   commission = 40;
@@ -1953,15 +1994,19 @@ function startRoundCore(laneId, laneName) {
   vehicle.bogStacks = 0;
   vehicle.bogTimer = 0;
 
-  // 黑市五家店鋪（含物資補給鋪與汽車改裝鋪）
+  // 黑市八家店鋪（分南北兩排，通道寬敞不擁擠）
   if (laneId === 'trade') {
-    const sy = WORLD.h / 2 - 270;
+    const syN = WORLD.h / 2 - 392;
+    const syS = WORLD.h / 2 - 244;
     marketShops = [
-      { id: 'broker', name: '資源倒賣鋪', x: WORLD.w / 2 - 420, y: sy, w: 140, h: 74, color: '#fbbf24', desc: '收購物資與各式異蟲屍體（只收不賣）' },
-      { id: 'supply', name: '物資補給鋪', x: WORLD.w / 2 - 210, y: sy, w: 140, h: 74, color: '#34d399', desc: '販售機油、食品、飲水與緊急燃料' },
-      { id: 'weapon', name: '裝備買賣鋪', x: WORLD.w / 2,       y: sy, w: 140, h: 74, color: '#f87171', desc: '販售各式武器、重盾與黑市限定裝備' },
-      { id: 'item',   name: '道具買賣鋪', x: WORLD.w / 2 + 210, y: sy, w: 140, h: 74, color: '#38bdf8', desc: '販售與補充隨身戰術道具' },
-      { id: 'garage', name: '汽車改裝鋪', x: WORLD.w / 2 + 420, y: sy, w: 140, h: 74, color: '#fb923c', desc: '升級油箱、加掛車廂、安裝設施與修復耐久' }
+      { id: 'broker', name: '資源倒賣鋪', x: WORLD.w / 2 - 330, y: syN, w: 140, h: 68, color: '#fbbf24', desc: '收購物資與各式異蟲屍體（只收不賣）' },
+      { id: 'supply', name: '物資補給鋪', x: WORLD.w / 2 - 110, y: syN, w: 140, h: 68, color: '#34d399', desc: '販售機油、食品、飲水與緊急燃料' },
+      { id: 'weapon', name: '裝備買賣鋪', x: WORLD.w / 2 + 110, y: syN, w: 140, h: 68, color: '#f87171', desc: '販售各式武器、狙擊槍、火箭筒、無人機與重盾' },
+      { id: 'item',   name: '道具買賣鋪', x: WORLD.w / 2 + 330, y: syN, w: 140, h: 68, color: '#38bdf8', desc: '販售與補充隨身戰術道具' },
+      { id: 'garage', name: '汽車改裝鋪', x: WORLD.w / 2 - 330, y: syS, w: 140, h: 68, color: '#fb923c', desc: '升級油箱、無限加掛車廂、安裝設施與修復耐久' },
+      { id: 'biomod', name: '肉體改造商', x: WORLD.w / 2 - 110, y: syS, w: 140, h: 68, color: '#e879f9', desc: '消耗異蟲屍體永久強化攻擊、移速、攻速、血量與飢渴上限' },
+      { id: 'wepmod', name: '武器改造商', x: WORLD.w / 2 + 110, y: syS, w: 140, h: 68, color: '#facc15', desc: '花費傭金升級隨身武器傷害、攻速、彈匣、換彈與範圍' },
+      { id: 'slave',  name: '奴隸商店',   x: WORLD.w / 2 + 330, y: syS, w: 140, h: 68, color: '#a78bfa', desc: '購買並召喚奴隸至車廂，可下達檢屍、駐守與獵殺指令' }
     ];
   } else {
     marketShops = [];
@@ -1977,6 +2022,18 @@ function startRoundCore(laneId, laneName) {
       type: c.type || 'humanoid',
       inTruck: true
     }));
+
+  // 跨區將所有奴隸安全帶回車廂內
+  slaves.forEach((s, i) => {
+    s.inVehicle = 'rear';
+    s.x = vehicle.x - 42 + ((i % 3) - 1) * 20;
+    s.y = vehicle.y + 18 + (Math.floor(i / 3) % 2) * 14 - 7;
+    s.carrying = null;
+  });
+  if (player.helperDrone) {
+    player.helperDrone.x = vehicle.x - 20;
+    player.helperDrone.y = vehicle.y - 20;
+  }
 
   // 玩家位置重設
   if (player.inVehicle === 'driver') {
@@ -2079,6 +2136,7 @@ window.addEventListener('keydown', e => {
     if (state === 'refinery') { closeRefineryScreen(); return; }
     if (state === 'freezer') { closeFreezerScreen(); return; }
     if (state === 'chemlab') { closeChemlabScreen(); return; }
+    if (state === 'slave') { closeSlaveScreen(); return; }
     if (state === 'playing') { openPauseScreen(); return; }
     if (state === 'paused') { resumeGame(); return; }
   }
@@ -2361,7 +2419,8 @@ function triggerDash() {
 
 function handleRKey() {
   const curEq = player.eqs[player.eqIdx];
-  if (!player.carrying && curEq && curEq.magSize && curEq.reloading <= 0 && curEq.ammo < curEq.magSize) {
+  const maxMag = getEqMagSize(curEq);
+  if (!player.carrying && curEq && maxMag && curEq.reloading <= 0 && curEq.ammo < maxMag) {
     startReload(curEq);
     return;
   }
@@ -2369,8 +2428,8 @@ function handleRKey() {
 }
 
 function startReload(eq) {
-  const speedBonus = (eq.cat === player.cls.match) ? 1.5 : 1.0;
-  eq.reloading = eq.reloadTime / speedBonus;
+  const speedBonus = ((eq.cat === player.cls.match) ? 1.5 : 1.0) * getBodyAspdMult();
+  eq.reloading = (eq.reloadTime * getEqRelMult(eq)) / speedBonus;
   showMsg(`${eq.name} 換彈中...`);
 }
 
@@ -2483,6 +2542,19 @@ function triggerInteract() {
           return;
         }
       }
+    }
+  }
+  // 0.5 靠近奴隸按 [F] 開啟奴隸指揮與配備介面
+  if (!player.carrying && slaves.length > 0 && player.inVehicle !== 'driver') {
+    let bestS = null, bestD = 54;
+    slaves.forEach(s => {
+      if (s.hp <= 0) return;
+      const d = dist(player.x, player.y, s.x, s.y);
+      if (d < bestD) { bestD = d; bestS = s; }
+    });
+    if (bestS) {
+      openSlaveScreen(bestS);
+      return;
     }
   }
   // 1. 若在駕駛區，按 F 下車至車頭側門外
@@ -3075,10 +3147,12 @@ function fxMakeBolt(x1, y1, x2, y2, seg = 7, jit = 9) {
 
 // ---- 近戰揮砍動畫參數（wind = 蓄力佔比，from/to = 揮動角度，r0/r1 = 刀光半徑）----
 const SWING_DEF = {
-  dagger:  { dur: 0.20, wind: 0.18, from: -1.05, to: 1.05, r0: 20, r1: 47, col: '226,232,240', glow: '186,230,253', lunge: 5 },
-  fireaxe: { dur: 0.32, wind: 0.26, from: -1.30, to: 1.35, r0: 30, r1: 62, col: '252,165,165', glow: '239,68,68',   lunge: 3 },
-  poleaxe: { dur: 0.48, wind: 0.26, from: -1.55, to: 1.60, r0: 42, r1: 88, col: '253,230,138', glow: '245,158,11',  lunge: 3 },
-  spear:   { dur: 0.34, wind: 0.28, thrust: true }
+  dagger:   { dur: 0.20, wind: 0.18, from: -1.05, to: 1.05, r0: 20, r1: 47, col: '226,232,240', glow: '186,230,253', lunge: 5 },
+  knuckles: { dur: 0.14, wind: 0.15, from: -0.75, to: 0.85, r0: 14, r1: 36, col: '253,224,71',  glow: '245,158,11',  lunge: 8 },
+  fireaxe:  { dur: 0.32, wind: 0.26, from: -1.30, to: 1.35, r0: 30, r1: 62, col: '252,165,165', glow: '239,68,68',   lunge: 3 },
+  poleaxe:  { dur: 0.48, wind: 0.26, from: -1.55, to: 1.60, r0: 42, r1: 88, col: '253,230,138', glow: '245,158,11',  lunge: 3 },
+  hammer:   { dur: 0.56, wind: 0.30, from: -1.65, to: 1.68, r0: 44, r1: 92, col: '251,146,60',  glow: '239,68,68',   lunge: 5 },
+  spear:    { dur: 0.34, wind: 0.28, thrust: true }
 };
 
 function startSwing(eq) {
@@ -3128,6 +3202,30 @@ function fxShockBurst(tx, ty, remote = false) {
         enemyFx(en, 2.5, 0, 0);
         effects.push({ type: 'bolt', pts: fxMakeBolt(tx, ty, en.x, en.y, 8, 7), life: 0.35, maxLife: 0.35, w: 2.4 });
         damageEnemy(en, 14 * dmgMult);
+      }
+    });
+  }
+}
+
+function fxRocketExplode(tx, ty, dmg = 120, R = 125, remote = false) {
+  alertEnemiesOnAttack(tx, ty, 640);
+  effects.push({ type: 'flash', x: tx, y: ty, r: R * 1.4, life: 0.16, maxLife: 0.16, color: '255,237,180' });
+  effects.push({ type: 'fireball', x: tx, y: ty, r: R * 0.92, life: 0.55, maxLife: 0.55 });
+  effects.push({ type: 'ring', x: tx, y: ty, r: R, life: 0.48, maxLife: 0.48, color: '#f97316', w: 6, expand: true });
+  effects.push({ type: 'ring', x: tx, y: ty, r: R * 1.25, life: 0.62, maxLife: 0.62, color: 'rgba(254,243,199,0.85)', w: 2, expand: true });
+  decals.push({ x: tx, y: ty, r: Math.min(62, R * 0.4), alpha: 0.65 });
+  fxSparks(tx, ty, 0, 44, '#fdba74', Math.PI * 2, 120, 440);
+  for (let i = 0; i < 16; i++) {
+    const a = Math.random() * Math.PI * 2, s = 20 + Math.random() * 80;
+    pushParticle({ x: tx, y: ty, vx: Math.cos(a) * s, vy: Math.sin(a) * s, r: 8 + Math.random() * 9, grow: 14, life: 1.0 + Math.random() * 0.8, color: '#3f3f46', shape: 'smoke' });
+  }
+  addShake(8.5, 0.28);
+  if (!remote) {
+    enemies.forEach(en => {
+      if (!en.dead && dist(tx, ty, en.x, en.y) < R + en.r) {
+        damageEnemy(en, dmg);
+        const pa = Math.atan2(en.y - ty, en.x - tx);
+        enemyFx(en, 0.35, Math.cos(pa) * 32, Math.sin(pa) * 32);
       }
     });
   }
@@ -3197,41 +3295,53 @@ function useEquipment() {
   const eq = player.eqs[player.eqIdx];
   if (!eq || eq.curCd > 0 || eq.reloading > 0) return;
 
-  const speedBonus = (eq.cat === player.cls.match) ? 1.5 : 1.0;
+  const speedBonus = ((eq.cat === player.cls.match) ? 1.5 : 1.0) * getBodyAspdMult();
+  const totalDmgMult = dmgMult * getBodyDmgMult() * getEqDmgMult(eq);
+  const rngMult = getEqRngMult(eq);
   const ang = player.angle;
 
-  if (eq.id === 'pistol' || eq.id === 'smg' || eq.id === 'rifle') {
+  if (eq.id === 'pistol' || eq.id === 'smg' || eq.id === 'rifle' || eq.id === 'sniper' || eq.id === 'rocket') {
     if (eq.magSize) {
       if (eq.ammo <= 0) { startReload(eq); return; }
       eq.ammo--;
     }
-    eq.curCd = eq.cd / speedBonus;
-    const spreadRad = eq.id === 'smg' ? 0.07 : (eq.id === 'rifle' ? 0.03 : 0.02);
+    eq.curCd = (eq.cd * getEqCdMult(eq)) / speedBonus;
+    const spreadRad = eq.id === 'sniper' ? 0.004 : (eq.id === 'rocket' ? 0.015 : (eq.id === 'smg' ? 0.07 : (eq.id === 'rifle' ? 0.03 : 0.02)));
     const shotAng = ang + (Math.random() - 0.5) * spreadRad;
-    const spd = eq.id === 'rifle' ? 820 : (eq.id === 'smg' ? 700 : 680);
-    const dmg = (eq.id === 'rifle' ? 24 : (eq.id === 'smg' ? 14 : 23)) * dmgMult;
-    const mzl = eq.id === 'rifle' ? 46 : (eq.id === 'smg' ? 35 : 28);
+    const spd = eq.id === 'sniper' ? 1450 : (eq.id === 'rocket' ? 540 : (eq.id === 'rifle' ? 820 : (eq.id === 'smg' ? 700 : 680)));
+    const baseDmg = eq.id === 'rocket' ? 120 : (eq.id === 'sniper' ? 92 : (eq.id === 'rifle' ? 24 : (eq.id === 'smg' ? 14 : 23)));
+    const dmg = baseDmg * totalDmgMult;
+    const mzl = eq.id === 'sniper' ? 58 : (eq.id === 'rocket' ? 46 : (eq.id === 'rifle' ? 46 : (eq.id === 'smg' ? 35 : 28)));
     const mx = player.x + Math.cos(ang) * mzl;
     const my = player.y + Math.sin(ang) * mzl;
-    bullets.push({ x: mx, y: my, px: mx, py: my, sx: mx, sy: my, k: eq.id, vx: Math.cos(shotAng) * spd, vy: Math.sin(shotAng) * spd, dmg, life: 1.1 });
+    const pierce = eq.id === 'sniper' ? 3 : 1;
+    const splashR = eq.id === 'rocket' ? Math.round(125 * rngMult) : 0;
+    bullets.push({
+      x: mx, y: my, px: mx, py: my, sx: mx, sy: my,
+      k: eq.id, vx: Math.cos(shotAng) * spd, vy: Math.sin(shotAng) * spd,
+      dmg, life: eq.id === 'sniper' ? 1.3 : (eq.id === 'rocket' ? 1.45 : 1.1),
+      pierce, hitSet: pierce > 1 ? new Set() : null,
+      explosive: eq.id === 'rocket', splashR
+    });
     if (mp.active) mpSend({ type: 'action_event', event: { kind: 'shot', x: mx, y: my, vx: Math.cos(shotAng) * spd, vy: Math.sin(shotAng) * spd, gun: eq.id, dmg } });
-    player.recoil = Math.min(8, player.recoil + (eq.id === 'rifle' ? 4.5 : 2.8));
-    player.spread = Math.min(18, player.spread + (eq.id === 'smg' ? 3.8 : 2.5));
-    player.muzzleFlash = 0.07;
-    addShake(eq.id === 'rifle' ? 2.4 : 1.4, 0.06);
-    alertEnemiesOnAttack(player.x, player.y, 520);
-    // 槍口火花、煙霧與拋殼
-    fxSparks(mx, my, shotAng, 4, '#fde68a', 0.6, 120, 320);
-    pushParticle({ x: mx, y: my, vx: Math.cos(ang) * 30 + (Math.random() - 0.5) * 20, vy: Math.sin(ang) * 30 + (Math.random() - 0.5) * 20, r: 3, grow: 14, life: 0.45, color: '#94a3b8', shape: 'smoke' });
-    const ea = ang + Math.PI / 2 + (Math.random() - 0.5) * 0.7;
-    pushParticle({ x: player.x + Math.cos(ang) * mzl * 0.45, y: player.y + Math.sin(ang) * mzl * 0.45, vx: Math.cos(ea) * (90 + Math.random() * 70), vy: Math.sin(ea) * (90 + Math.random() * 70), r: 1.6, life: 0.75, color: '#fbbf24', shape: 'casing', rot: Math.random() * 6, vr: (Math.random() - 0.5) * 36 });
+    player.recoil = Math.min(12, player.recoil + (eq.id === 'rocket' ? 10 : (eq.id === 'sniper' ? 8 : (eq.id === 'rifle' ? 4.5 : 2.8))));
+    player.spread = Math.min(18, player.spread + (eq.id === 'rocket' ? 8 : (eq.id === 'sniper' ? 6.5 : (eq.id === 'smg' ? 3.8 : 2.5))));
+    player.muzzleFlash = (eq.id === 'sniper' || eq.id === 'rocket') ? 0.1 : 0.07;
+    addShake(eq.id === 'rocket' ? 6.0 : (eq.id === 'sniper' ? 4.4 : (eq.id === 'rifle' ? 2.4 : 1.4)), eq.id === 'rocket' ? 0.16 : (eq.id === 'sniper' ? 0.12 : 0.06));
+    alertEnemiesOnAttack(player.x, player.y, (eq.id === 'sniper' || eq.id === 'rocket') ? 700 : 520);
+    fxSparks(mx, my, shotAng, eq.id === 'rocket' ? 10 : 4, '#fde68a', 0.6, 120, 320);
+    pushParticle({ x: mx, y: my, vx: Math.cos(ang) * 30 + (Math.random() - 0.5) * 20, vy: Math.sin(ang) * 30 + (Math.random() - 0.5) * 20, r: eq.id === 'rocket' ? 6 : 3, grow: 14, life: 0.45, color: '#94a3b8', shape: 'smoke' });
+    if (eq.id !== 'rocket') {
+      const ea = ang + Math.PI / 2 + (Math.random() - 0.5) * 0.7;
+      pushParticle({ x: player.x + Math.cos(ang) * mzl * 0.45, y: player.y + Math.sin(ang) * mzl * 0.45, vx: Math.cos(ea) * (90 + Math.random() * 70), vy: Math.sin(ea) * (90 + Math.random() * 70), r: 1.6, life: 0.75, color: '#fbbf24', shape: 'casing', rot: Math.random() * 6, vr: (Math.random() - 0.5) * 36 });
+    }
     if (eq.magSize && eq.ammo <= 0) startReload(eq);
     return;
   }
 
-  eq.curCd = eq.cd / speedBonus;
+  eq.curCd = (eq.cd * getEqCdMult(eq)) / speedBonus;
 
-  if (eq.id !== 'medkit') {
+  if (eq.id !== 'medkit' && eq.id !== 'drone') {
     alertEnemiesOnAttack(player.x, player.y, 260);
   }
   if (eq.id === 'shield' || eq.id === 'heavyshield') {
@@ -3239,20 +3349,21 @@ function useEquipment() {
     player.bashTime = isHeavy ? 0.28 : 0.22;
     if (mp.active) mpSend({ type: 'action_event', event: { kind: 'bash', x: player.x, y: player.y, ang, heavy: isHeavy ? 1 : 0 } });
     addShake(isHeavy ? 5 : 3, 0.14);
-    const bashRange = isHeavy ? 78 : 58;
+    const bashRange = (isHeavy ? 78 : 58) * rngMult;
     const bashSpread = isHeavy ? 1.7 : 1.15;
     effects.push({ type: 'crescent', x: player.x, y: player.y, ang, r: bashRange, spread: bashSpread, life: 0.26, maxLife: 0.26, color: isHeavy ? '96,165,250' : '56,189,248', w: isHeavy ? 13 : 8 });
     fxSparks(player.x + Math.cos(ang) * (bashRange * 0.8), player.y + Math.sin(ang) * (bashRange * 0.8), ang, isHeavy ? 10 : 6, '#bae6fd', bashSpread, 90, 260);
     enemies.forEach(en => {
       if (dist(player.x, player.y, en.x, en.y) < bashRange + 4 + en.r && Math.abs(angleDiff(ang, Math.atan2(en.y - player.y, en.x - player.x))) < (isHeavy ? 1.15 : 0.9)) {
-        damageEnemy(en, (isHeavy ? 26 : 16) * dmgMult);
+        damageEnemy(en, (isHeavy ? 26 : 16) * totalDmgMult);
         const pushAng = Math.atan2(en.y - player.y, en.x - player.x);
         const pushDist = isHeavy ? 72 : 48;
         enemyFx(en, isHeavy ? 0.95 : 0.55, Math.cos(pushAng) * pushDist, Math.sin(pushAng) * pushDist);
       }
     });
   } else if (eq.id === 'medkit') {
-    player.hp = Math.min(player.maxHp, player.hp + 25);
+    const healAmt = Math.round(25 * getEqDmgMult(eq));
+    player.hp = Math.min(player.maxHp, player.hp + healAmt);
     player.useT = 0.45;
     if (mp.active) mpSend({ type: 'action_event', event: { kind: 'medkit', x: player.x, y: player.y } });
     effects.push({ type: 'flash', x: player.x, y: player.y, r: 46, life: 0.3, maxLife: 0.3, color: '52,211,153' });
@@ -3261,43 +3372,82 @@ function useEquipment() {
     for (let i = 0; i < 10; i++) {
       pushParticle({ x: player.x + (Math.random() - 0.5) * 22, y: player.y + (Math.random() - 0.5) * 22, vx: (Math.random() - 0.5) * 24, vy: -26 - Math.random() * 40, r: 3 + Math.random() * 2.5, life: 0.7 + Math.random() * 0.4, color: '#6ee7b7', shape: 'plus' });
     }
-    spawnFloatText(player.x, player.y - 20, '+25 HP', '#34d399');
+    spawnFloatText(player.x, player.y - 20, `+${healAmt} HP`, '#34d399');
+  } else if (eq.id === 'drone') {
+    // 裝備於裝備格即常駐召喚；主動點擊可立即讓無人機卸下所搬運的屍體
+    if (player.helperDrone && player.helperDrone.carrying) {
+      const c = player.helperDrone.carrying;
+      const inTruck = player.inVehicle === 'rear';
+      const nc = { id: `k_${mp.myId || 'L'}_${worldObjSeq++}`, x: player.x, y: player.y, rot: Math.random() * 6.28, type: c.type, inTruck };
+      corpses.push(nc);
+      if (mp.active) mpSend({ type: 'world_op', op: { kind: 'corpse_add', corpse: inTruck ? { ...nc, ox: nc.x - vehicle.x, oy: nc.y - vehicle.y } : nc } });
+      player.helperDrone.carrying = null;
+      showMsg('🛸 輔助無人機已卸下搬運中的異蟲屍體');
+    } else {
+      showMsg('🛸 輔助無人機運作中：裝備即自動跟隨並多撿 1 具附近異蟲屍體');
+    }
   } else if (eq.id === 'dagger') {
     startSwing(eq);
     enemies.forEach(en => {
-      if (dist(player.x, player.y, en.x, en.y) < 52 + en.r && Math.abs(angleDiff(ang, Math.atan2(en.y - player.y, en.x - player.x))) < 0.95) {
-        damageEnemy(en, 20 * dmgMult);
+      if (dist(player.x, player.y, en.x, en.y) < 52 * rngMult + en.r && Math.abs(angleDiff(ang, Math.atan2(en.y - player.y, en.x - player.x))) < 0.95) {
+        damageEnemy(en, 20 * totalDmgMult);
+      }
+    });
+  } else if (eq.id === 'knuckles') {
+    startSwing(eq);
+    fxSparks(player.x + Math.cos(ang) * 26, player.y + Math.sin(ang) * 26, ang, 5, '#fde047', 0.8, 80, 210);
+    enemies.forEach(en => {
+      if (dist(player.x, player.y, en.x, en.y) < 42 * rngMult + en.r && Math.abs(angleDiff(ang, Math.atan2(en.y - player.y, en.x - player.x))) < 1.05) {
+        damageEnemy(en, 18 * totalDmgMult);
+        const pa = Math.atan2(en.y - player.y, en.x - player.x);
+        enemyFx(en, 0.08, Math.cos(pa) * 14, Math.sin(pa) * 14);
       }
     });
   } else if (eq.id === 'fireaxe') {
     startSwing(eq);
     addShake(2.5, 0.08);
     enemies.forEach(en => {
-      if (dist(player.x, player.y, en.x, en.y) < 66 + en.r && Math.abs(angleDiff(ang, Math.atan2(en.y - player.y, en.x - player.x))) < 1.0) {
-        damageEnemy(en, 34 * dmgMult);
+      if (dist(player.x, player.y, en.x, en.y) < 66 * rngMult + en.r && Math.abs(angleDiff(ang, Math.atan2(en.y - player.y, en.x - player.x))) < 1.0) {
+        damageEnemy(en, 34 * totalDmgMult);
         const pushAng = Math.atan2(en.y - player.y, en.x - player.x);
         enemyFx(en, 0, Math.cos(pushAng) * 20, Math.sin(pushAng) * 20);
       }
     });
   } else if (eq.id === 'spear') {
     startSwing(eq);
-    const ex = player.x + Math.cos(ang) * 114;
-    const ey = player.y + Math.sin(ang) * 114;
+    const reach = 114 * rngMult;
+    const ex = player.x + Math.cos(ang) * reach;
+    const ey = player.y + Math.sin(ang) * reach;
     effects.push({ type: 'thrust', x1: player.x + Math.cos(ang) * 40, y1: player.y + Math.sin(ang) * 40, x2: ex, y2: ey, life: 0.2, maxLife: 0.2 });
     enemies.forEach(en => {
       const d = dist(player.x, player.y, en.x, en.y);
-      if (d < 116 + en.r && Math.abs(angleDiff(ang, Math.atan2(en.y - player.y, en.x - player.x))) < 0.3) {
-        damageEnemy(en, 46 * dmgMult);
+      if (d < reach + 2 + en.r && Math.abs(angleDiff(ang, Math.atan2(en.y - player.y, en.x - player.x))) < 0.32) {
+        damageEnemy(en, 46 * totalDmgMult);
       }
     });
   } else if (eq.id === 'poleaxe') {
     startSwing(eq);
     addShake(4.5, 0.14);
     enemies.forEach(en => {
-      if (dist(player.x, player.y, en.x, en.y) < 96 + en.r && Math.abs(angleDiff(ang, Math.atan2(en.y - player.y, en.x - player.x))) < 1.15) {
-        damageEnemy(en, 60 * dmgMult);
+      if (dist(player.x, player.y, en.x, en.y) < 96 * rngMult + en.r && Math.abs(angleDiff(ang, Math.atan2(en.y - player.y, en.x - player.x))) < 1.15) {
+        damageEnemy(en, 60 * totalDmgMult);
         const pushAng = Math.atan2(en.y - player.y, en.x - player.x);
         enemyFx(en, 0.3, Math.cos(pushAng) * 34, Math.sin(pushAng) * 34);
+      }
+    });
+  } else if (eq.id === 'hammer') {
+    startSwing(eq);
+    addShake(7.0, 0.20);
+    const reach = 94 * rngMult;
+    const slamX = player.x + Math.cos(ang) * (reach * 0.65);
+    const slamY = player.y + Math.sin(ang) * (reach * 0.65);
+    effects.push({ type: 'ring', x: slamX, y: slamY, r: reach * 0.72, life: 0.34, maxLife: 0.34, color: '#fb923c', w: 5, expand: true });
+    fxSparks(slamX, slamY, ang, 16, '#fdba74', Math.PI * 2, 90, 280);
+    enemies.forEach(en => {
+      if (dist(player.x, player.y, en.x, en.y) < reach + en.r && Math.abs(angleDiff(ang, Math.atan2(en.y - player.y, en.x - player.x))) < 1.25) {
+        damageEnemy(en, 78 * totalDmgMult);
+        const pushAng = Math.atan2(en.y - player.y, en.x - player.x);
+        enemyFx(en, 0.85, Math.cos(pushAng) * 52, Math.sin(pushAng) * 52);
       }
     });
   }
@@ -3821,7 +3971,7 @@ function update(dt) {
       eq.reloading -= dt;
       if (eq.reloading <= 0) {
         eq.reloading = 0;
-        eq.ammo = eq.magSize;
+        eq.ammo = getEqMagSize(eq);
         showMsg(`${eq.name} 換彈完成`);
       }
     }
@@ -3917,6 +4067,9 @@ function update(dt) {
     if (dxV !== 0 || dyV !== 0) {
       corpses.forEach(c => {
         if (c.inTruck) { c.x += dxV; c.y += dyV; }
+      });
+      slaves.forEach(s => {
+        if (s.inVehicle) { s.x += dxV; s.y += dyV; }
       });
       // 車速快時引擎聲浪會吸引附近異蟲（按住 Shift 加速吸引範圍更大）
       const absSpd = Math.abs(vehicle.vx);
@@ -4028,7 +4181,8 @@ function update(dt) {
       let dy = (keys['s'] ? 1 : 0) - (keys['w'] ? 1 : 0);
       const len = Math.hypot(dx, dy);
       if (len > 0) {
-        let spd = player.carrying ? player.speed * 0.6 : player.speed;
+        const baseSpd = player.speed + getBodySpeedBonus();
+        let spd = player.carrying ? baseSpd * 0.6 : baseSpd;
         if (!player.carrying && curEq && curEq.id === 'heavyshield') {
           spd *= 0.52;
         }
@@ -4101,20 +4255,47 @@ function update(dt) {
     }
   }
 
-  // 玩家子彈
+  // 玩家子彈（支援高速狙擊彈線段防穿模與貫穿）
   for (let i = bullets.length - 1; i >= 0; i--) {
     const b = bullets[i];
     b.px = b.x; b.py = b.y;
     b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
-    let hit = false;
+    if (b.k === 'rocket' && Math.random() < 0.85) {
+      pushParticle({ x: b.x, y: b.y, vx: -b.vx * 0.12 + (Math.random() - 0.5) * 30, vy: -b.vy * 0.12 + (Math.random() - 0.5) * 30, r: 4, grow: 10, life: 0.32, color: Math.random() < 0.4 ? '#fb923c' : '#71717a', shape: 'smoke' });
+    }
+    let removeBullet = false;
+    const sdx = b.x - b.px, sdy = b.y - b.py;
+    const slen2 = sdx * sdx + sdy * sdy;
     for (const en of enemies) {
-      if (!en.dead && dist(b.x, b.y, en.x, en.y) < en.r + 5) {
+      if (en.dead) continue;
+      if (b.hitSet && b.hitSet.has(en)) continue;
+      let cx = b.x, cy = b.y;
+      if (slen2 > 0.01) {
+        const t = clamp(((en.x - b.px) * sdx + (en.y - b.py) * sdy) / slen2, 0, 1);
+        cx = b.px + sdx * t; cy = b.py + sdy * t;
+      }
+      if (dist(cx, cy, en.x, en.y) < en.r + (b.explosive ? 8 : 5)) {
+        if (b.explosive) {
+          fxRocketExplode(cx, cy, b.dmg, b.splashR || 125, Boolean(b.remote));
+          removeBullet = true;
+          break;
+        }
         if (!b.remote) damageEnemy(en, b.dmg);   // 隊友的子彈由隊友自己結算傷害，避免重複計算
-        hit = true;
-        break;
+        if (b.pierce && b.pierce > 1) {
+          b.pierce--;
+          if (b.hitSet) b.hitSet.add(en);
+          b.dmg *= 0.85;
+        } else {
+          removeBullet = true;
+          break;
+        }
       }
     }
-    if (hit || b.life <= 0) bullets.splice(i, 1);
+    if (!removeBullet && b.life <= 0 && b.explosive) {
+      fxRocketExplode(b.x, b.y, b.dmg, b.splashR || 125, Boolean(b.remote));
+      removeBullet = true;
+    }
+    if (removeBullet || b.life <= 0) bullets.splice(i, 1);
   }
 
   // 敵人毒酸投射彈（拋物線落地濺射 + 腐蝕毒池）
@@ -4490,6 +4671,8 @@ function update(dt) {
     if (f.life <= 0) floatTexts.splice(i, 1);
   }
 
+  updateHelperDrone(dt);
+  updateSlaves(dt);
   mpNetUpdate(dt);
 
   updateHUD();
@@ -4900,9 +5083,9 @@ function renderShopContent() {
     `;
     box.appendChild(c1);
 
-    // 2. 增加新車廂
+    // 2. 增加新車廂（無上限）
     const carCount = vehicle.cars.length;
-    const addCarPrice = carCount === 1 ? 100 : 160;
+    const addCarPrice = 100 + (carCount - 1) * 60;
     const curCost = getTravelFuelCost();
     const nextCost = +(BASE_TRAVEL_FUEL * (1 + 0.5 * carCount)).toFixed(1);
     const c2 = document.createElement('div');
@@ -4910,14 +5093,14 @@ function renderShopContent() {
     c2.style.borderColor = 'rgba(251, 146, 60, 0.45)';
     c2.innerHTML = `
       <div>
-        <div style="font-weight:700;font-size:14px;color:#fb923c;">2. 🚃 加掛裝甲新車廂 <span style="font-size:11px;color:#94a3b8;">(${carCount}/${MAX_CARS} 節)</span></div>
-        <div class="sub">新增 1 節獨立耐久（280 HP）聯結車廂，內含 2 個設施空位。<br><span style="color:#fda4af;">注意：每增一節車廂，車程油耗 +50% 初始值（${curCost} → ${carCount >= MAX_CARS ? curCost : nextCost}）。</span></div>
+        <div style="font-weight:700;font-size:14px;color:#fb923c;">2. 🚃 加掛裝甲新車廂 <span style="font-size:11px;color:#94a3b8;">(目前 ${carCount} 節・無上限)</span></div>
+        <div class="sub">新增 1 節獨立耐久（280 HP）聯結車廂，內含 2 個設施空位。<br><span style="color:#fda4af;">注意：每增一節車廂，車程油耗 +50% 初始值（${curCost} → ${nextCost}）。</span></div>
         <div style="margin-top:6px;font-family:'JetBrains Mono',monospace;font-size:12px;color:#cbd5e1;">
-          當前油耗：<b>${curCost}</b> ｜ 費用：<b style="color:#38bdf8;">${carCount >= MAX_CARS ? '已滿編' : addCarPrice + ' 傭金'}</b>
+          當前油耗：<b>${curCost}</b> ｜ 費用：<b style="color:#38bdf8;">${addCarPrice} 傭金</b>
         </div>
       </div>
       <div class="shop-card-actions">
-        <button class="vp-btn go" ${carCount >= MAX_CARS ? 'disabled' : ''} onclick="garageAddCar()">${carCount >= MAX_CARS ? '車廂已達上限' : `加掛第 ${carCount + 1} 節車廂 (${addCarPrice} 傭金)`}</button>
+        <button class="vp-btn go" onclick="garageAddCar()">加掛第 ${carCount + 1} 節車廂 (${addCarPrice} 傭金)</button>
       </div>
     `;
     box.appendChild(c2);
@@ -4999,7 +5182,675 @@ function renderShopContent() {
       </div>
     `;
     box.appendChild(c5);
+  } else if (activeShop.id === 'biomod') {
+    const bm = player.bodyMods || (player.bodyMods = { dmg: 0, spd: 0, aspd: 0, hp: 0, surv: 0 });
+    const entries = [
+      { key: 'humanoid', name: '尖牙改造', stat: '攻擊增強', col: '#f87171', lv: bm.dmg,  eff: `全傷害 +${bm.dmg * 12}%（每次 +12%）` },
+      { key: 'upper',    name: '毒酸改造', stat: '移速加強', col: '#a3e635', lv: bm.spd,  eff: `移動速度 +${bm.spd * 12}（每次 +12）` },
+      { key: 'lower',    name: '衝擊改造', stat: '攻速增強', col: '#fb923c', lv: bm.aspd, eff: `攻速與換彈 +${bm.aspd * 10}%（每次 +10%）` },
+      { key: 'cluster',  name: '托育改造', stat: '隨機強化', col: '#e879f9', lv: null,    eff: '消耗 1 具托育屍體，隨機大幅強化上述 5 項屬性之一！' },
+      { key: 'armored',  name: '堅甲改造', stat: '最大血量', col: '#38bdf8', lv: bm.hp,   eff: `最大生命 ${player.maxHp}（每次 +20 HP）` },
+      { key: 'feeder',   name: '食糧改造', stat: '飢渴上限', col: '#4ade80', lv: bm.surv, eff: `飢餓/口渴上限 ${player.maxHunger}/${player.maxThirst}（每次 +20）` }
+    ];
+    entries.forEach(en => {
+      const have = countAvailableCorpsesForBase(en.key);
+      const card = document.createElement('div');
+      card.className = 'shop-card';
+      card.style.borderColor = en.col;
+      card.innerHTML = `
+        <div>
+          <div style="font-weight:800;font-size:14px;color:${en.col};">🧬 ${en.name} <span style="font-size:11px;color:#cbd5e1;">[${en.stat}${en.lv !== null ? ' · Lv.' + en.lv : ''}]</span></div>
+          <div class="sub">${en.eff}</div>
+          <div style="margin-top:6px;font-family:'JetBrains Mono',monospace;font-size:11px;color:#94a3b8;">
+            可用屍體（車廂+冷藏庫）：<b style="color:${have > 0 ? '#a3e635' : '#64748b'};">${have} 具</b>（每次消耗 1 具，可無限疊加）
+          </div>
+        </div>
+        <div class="shop-card-actions">
+          <button class="vp-btn go" ${have <= 0 ? 'disabled' : ''} onclick="upgradeBodyMod('${en.key}')">🧬 消耗 1 具屍體進行改造</button>
+        </div>
+      `;
+      box.appendChild(card);
+    });
+  } else if (activeShop.id === 'wepmod') {
+    player.eqs.forEach((eq, slotIdx) => {
+      if (!eq.mods) eq.mods = { dmgLv: 0, cdLv: 0, magLv: 0, relLv: 0, rngLv: 0 };
+      const m = eq.mods;
+      const card = document.createElement('div');
+      card.className = 'shop-card';
+      card.style.borderColor = '#facc15';
+      const pDmg = 30 + m.dmgLv * 25;
+      const pCd  = 35 + m.cdLv * 25;
+      const pMag = 30 + m.magLv * 25;
+      const pRel = 30 + m.relLv * 20;
+      const pRng = 35 + m.rngLv * 25;
+      card.innerHTML = `
+        <div>
+          <div style="font-weight:800;font-size:14px;color:#fef08a;">🔧 [${slotIdx === 0 ? 'Q' : 'E'}] ${eq.name} <span style="font-size:11px;color:#94a3b8;">[${eq.cat}]</span></div>
+          <div class="sub" style="font-family:'JetBrains Mono',monospace;line-height:1.6;">
+            傷害強化：Lv.${m.dmgLv} (+${m.dmgLv * 18}%)<br>
+            攻速冷卻：Lv.${m.cdLv} (-${Math.min(60, m.cdLv * 10)}%)<br>
+            ${eq.magSize ? `彈匣容量：Lv.${m.magLv} (${getEqMagSize(eq)} 發)<br>` : ''}
+            ${eq.reloadTime ? `換彈加速：Lv.${m.relLv} (-${Math.min(58, m.relLv * 12)}%)<br>` : ''}
+            範圍強化：Lv.${m.rngLv} (+${m.rngLv * 12}%)
+          </div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:5px;">
+          <button class="vp-btn sm go" onclick="upgradeWeaponStat(${slotIdx}, 'dmgLv')">⚔ 傷害 +18% (${pDmg} 傭金)</button>
+          <button class="vp-btn sm" onclick="upgradeWeaponStat(${slotIdx}, 'cdLv')">⚡ 攻速/冷卻 -10% (${pCd} 傭金)</button>
+          ${eq.magSize ? `<button class="vp-btn sm" onclick="upgradeWeaponStat(${slotIdx}, 'magLv')">📦 彈匣擴容 (${pMag} 傭金)</button>` : ''}
+          ${eq.reloadTime ? `<button class="vp-btn sm" onclick="upgradeWeaponStat(${slotIdx}, 'relLv')">🔄 換彈加速 -12% (${pRel} 傭金)</button>` : ''}
+          <button class="vp-btn sm" onclick="upgradeWeaponStat(${slotIdx}, 'rngLv')">📏 攻擊/爆破範圍 +12% (${pRng} 傭金)</button>
+        </div>
+      `;
+      box.appendChild(card);
+    });
+  } else if (activeShop.id === 'slave') {
+    const tiers = [
+      { key: 'basic', name: '荒原奴隸', price: 90,  hp: 100, spd: 195, eq: 'pistol', desc: '購買後立即召喚至車廂。基礎體格（100 HP），自帶手槍，可自動進食、撿屍、駐守與獵殺。' },
+      { key: 'elite', name: '精銳戰鬥奴隸', price: 145, hp: 150, spd: 220, eq: 'rifle', desc: '購買後立即召喚至車廂。強壯體格（150 HP），自帶步槍，游擊獵殺與巡邏防禦力極佳。' }
+    ];
+    tiers.forEach(t => {
+      const card = document.createElement('div');
+      card.className = 'shop-card';
+      card.style.borderColor = '#a78bfa';
+      card.innerHTML = `
+        <div>
+          <div style="font-weight:800;font-size:15px;color:#ddd6fe;">⛓ ${t.name}</div>
+          <div class="sub">${t.desc}</div>
+          <div style="margin-top:6px;font-family:'JetBrains Mono',monospace;font-size:12px;color:#38bdf8;">價格：<b>${t.price} 傭金</b> ｜ 目前擁有奴隸：<b>${slaves.length} 名</b></div>
+        </div>
+        <div class="shop-card-actions">
+          <button class="vp-btn go" onclick="buySlave('${t.key}')">⛓ 購買並召喚至車廂 (${t.price})</button>
+        </div>
+      `;
+      box.appendChild(card);
+    });
   }
+}
+
+window.upgradeBodyMod = function(baseKey) {
+  if (countAvailableCorpsesForBase(baseKey) <= 0) { showMsg('車廂與冷藏庫中沒有對應種類的異蟲屍體'); return; }
+  consumeOneCorpseForBase(baseKey);
+  if (!player.bodyMods) player.bodyMods = { dmg: 0, spd: 0, aspd: 0, hp: 0, surv: 0 };
+  let targetKey = baseKey;
+  if (baseKey === 'cluster') {
+    const pool = ['humanoid', 'upper', 'lower', 'armored', 'feeder'];
+    targetKey = pool[Math.floor(Math.random() * pool.length)];
+  }
+  const labels = { humanoid: '攻擊增強 (+12%)', upper: '移速加強 (+12)', lower: '攻速增強 (+10%)', armored: '最大血量 (+20)', feeder: '飢渴上限 (+20)' };
+  if (targetKey === 'humanoid') player.bodyMods.dmg++;
+  else if (targetKey === 'upper') player.bodyMods.spd++;
+  else if (targetKey === 'lower') player.bodyMods.aspd++;
+  else if (targetKey === 'armored') { player.bodyMods.hp++; player.maxHp += 20; player.hp = Math.min(player.maxHp, player.hp + 20); }
+  else if (targetKey === 'feeder') {
+    player.bodyMods.surv++;
+    player.maxHunger += 20; player.maxThirst += 20;
+    player.hunger = Math.min(player.maxHunger, player.hunger + 20);
+    player.thirst = Math.min(player.maxThirst, player.thirst + 20);
+  }
+  showMsg(baseKey === 'cluster' ? `🧬 托育隨機改造成功：獲得【${labels[targetKey]}】！` : `🧬 肉體改造完成：【${labels[targetKey]}】！`);
+  renderShopContent();
+  updateHUD();
+};
+
+window.upgradeWeaponStat = function(slotIdx, statKey) {
+  const eq = player.eqs[slotIdx];
+  if (!eq) return;
+  if (!eq.mods) eq.mods = { dmgLv: 0, cdLv: 0, magLv: 0, relLv: 0, rngLv: 0 };
+  const lv = eq.mods[statKey] || 0;
+  const priceMap = { dmgLv: 30 + lv * 25, cdLv: 35 + lv * 25, magLv: 30 + lv * 25, relLv: 30 + lv * 20, rngLv: 35 + lv * 25 };
+  const price = priceMap[statKey] || 35;
+  if (commission < price) { showMsg(`個人傭金不足（需要 ${price}）`); return; }
+  commission -= price;
+  eq.mods[statKey] = lv + 1;
+  if (statKey === 'magLv' && eq.magSize) eq.ammo = getEqMagSize(eq);
+  showMsg(`🔧 「${eq.name}」改造升級成功！`);
+  renderShopContent();
+  updateHUD();
+};
+
+window.buySlave = function(tier) {
+  const isElite = tier === 'elite';
+  const price = isElite ? 145 : 90;
+  if (commission < price) { showMsg(`個人傭金不足（需要 ${price}）`); return; }
+  commission -= price;
+  const eqDef = EQUIPMENTS.find(e => e.id === (isElite ? 'rifle' : 'pistol'));
+  const sId = nextSlaveId++;
+  const slave = {
+    id: sId,
+    name: isElite ? `精銳奴隸 #${sId}` : `奴隸 #${sId}`,
+    color: isElite ? '#a78bfa' : '#94a3b8',
+    x: vehicle.x - 40 + ((slaves.length % 3) - 1) * 18,
+    y: vehicle.y + 18,
+    r: 12,
+    hp: isElite ? 150 : 100,
+    maxHp: isElite ? 150 : 100,
+    hunger: 100, maxHunger: 100,
+    thirst: 100, maxThirst: 100,
+    speed: isElite ? 220 : 195,
+    angle: 0,
+    walkPhase: 0,
+    inVehicle: 'rear',
+    order: 'guard',       // scavenge, guard, hunt, idle
+    guardCarIdx: -1,      // -1 = 全車巡邏, 0..N = 指定車廂
+    orderTimer: 0,        // 0 = 無限, >0 = 剩餘秒數
+    orderDuration: 0,
+    carrying: null,
+    eq: makeEqInstance(eqDef),
+    items: [],            // 道具陣列（可自動使用）
+    food: 1,
+    water: 1,
+    patrolDir: 1,
+    strafeDir: 1,
+    strafeT: 0,
+    itemCd: 0
+  };
+  slaves.push(slave);
+  showMsg(`⛓ 已購買「${slave.name}」並召喚至車廂！靠近按 [F] 可下達命令與配置裝備`);
+  renderShopContent();
+  updateHUD();
+};
+
+// ================= 輔助無人機與奴隸 AI / 互動介面 =================
+function updateHelperDrone(dt) {
+  if (!player) return;
+  const hasDrone = player.eqs.some(e => e.id === 'drone');
+  if (!hasDrone) { player.helperDrone = null; return; }
+  if (!player.helperDrone) {
+    player.helperDrone = { x: player.x - 24, y: player.y - 24, carrying: null, angle: 0 };
+  }
+  const dr = player.helperDrone;
+  dr.angle += dt * 3.5;
+
+  // 若無人機已經扛著屍體，且玩家在車廂內，自動把屍體卸放到車廂地板
+  if (dr.carrying && player.inVehicle === 'rear') {
+    const tx = player.x - 14, ty = player.y + 8;
+    const d = dist(dr.x, dr.y, tx, ty);
+    if (d > 14) {
+      const a = Math.atan2(ty - dr.y, tx - dr.x);
+      dr.x += Math.cos(a) * 260 * dt;
+      dr.y += Math.sin(a) * 260 * dt;
+    } else {
+      const nc = { id: `k_${mp.myId || 'L'}_${worldObjSeq++}`, x: tx, y: ty, rot: Math.random() * 6.28, type: dr.carrying.type, inTruck: true };
+      corpses.push(nc);
+      if (mp.active) mpSend({ type: 'world_op', op: { kind: 'corpse_add', corpse: { ...nc, ox: nc.x - vehicle.x, oy: nc.y - vehicle.y } } });
+      dr.carrying = null;
+      spawnFloatText(tx, ty - 16, '🛸 無人機卸下屍體', '#38bdf8');
+    }
+    return;
+  }
+
+  // 若還沒扛屍體，主動搜尋玩家周圍 280px 內的地面異蟲屍體自動撿取
+  if (!dr.carrying && !player.inVehicle) {
+    let bestC = null, bestIdx = -1, bestD = 280;
+    corpses.forEach((c, idx) => {
+      if (c.inTruck) return;
+      const d = dist(player.x, player.y, c.x, c.y);
+      if (d < bestD) { bestD = d; bestC = c; bestIdx = idx; }
+    });
+    if (bestC) {
+      const a = Math.atan2(bestC.y - dr.y, bestC.x - dr.x);
+      const dd = dist(dr.x, dr.y, bestC.x, bestC.y);
+      if (dd > 16) {
+        dr.x += Math.cos(a) * 270 * dt;
+        dr.y += Math.sin(a) * 270 * dt;
+      } else {
+        const picked = corpses.splice(bestIdx, 1)[0];
+        if (mp.active && picked.id) mpSend({ type: 'world_op', op: { kind: 'corpse_remove', kid: picked.id } });
+        dr.carrying = { type: picked.type || 'humanoid' };
+        spawnFloatText(dr.x, dr.y - 16, '🛸 已多撿 1 具屍體', '#38bdf8');
+      }
+      return;
+    }
+  }
+
+  // 預設環繞跟隨玩家
+  const tx = player.x + Math.cos(dr.angle * 0.6) * 34;
+  const ty = player.y + Math.sin(dr.angle * 0.6) * 34;
+  dr.x += (tx - dr.x) * Math.min(1, dt * 6.5);
+  dr.y += (ty - dr.y) * Math.min(1, dt * 6.5);
+}
+
+function drawHelperDrone() {
+  if (!player || !player.helperDrone) return;
+  const dr = player.helperDrone;
+  ctx.save();
+  ctx.translate(dr.x, dr.y);
+  ctx.fillStyle = 'rgba(0,0,0,0.28)';
+  ctx.beginPath(); ctx.ellipse(2, 10, 9, 4, 0, 0, Math.PI * 2); ctx.fill();
+  // 若有搬運屍體，畫在無人機下方
+  if (dr.carrying) {
+    const cm = CORPSE_TYPES[dr.carrying.type] || CORPSE_TYPES.humanoid;
+    ctx.fillStyle = cm.shell; ctx.strokeStyle = cm.accent; ctx.lineWidth = 1.3;
+    ctx.beginPath(); ctx.ellipse(0, 7, 7, 5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  }
+  // 四旋翼機體
+  ctx.strokeStyle = '#64748b'; ctx.lineWidth = 1.8;
+  ctx.beginPath(); ctx.moveTo(-9, -9); ctx.lineTo(9, 9); ctx.moveTo(9, -9); ctx.lineTo(-9, 9); ctx.stroke();
+  ctx.fillStyle = `rgba(56,189,248,${0.4 + 0.25 * Math.sin(worldTick * 42)})`;
+  for (const [ox, oy] of [[-9, -9], [9, -9], [-9, 9], [9, 9]]) {
+    ctx.beginPath(); ctx.arc(ox, oy, 3.8, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.fillStyle = '#0f172a'; ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.arc(0, 0, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = dr.carrying ? '#a3e635' : '#38bdf8';
+  ctx.beginPath(); ctx.arc(0, 0, 2.2, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+window.openSlaveScreen = function(slave) {
+  activeSlave = slave;
+  state = 'slave';
+  setUiCursor(true);
+  document.getElementById('slave-screen').classList.remove('hidden');
+  renderSlaveUI();
+};
+
+window.closeSlaveScreen = function() {
+  document.getElementById('slave-screen').classList.add('hidden');
+  activeSlave = null;
+  state = 'playing';
+  setUiCursor(false);
+  updateHUD();
+};
+
+window.setSlaveOrder = function(order, guardCarIdx = undefined) {
+  if (!activeSlave) return;
+  activeSlave.order = order;
+  if (guardCarIdx !== undefined) activeSlave.guardCarIdx = guardCarIdx;
+  if (activeSlave.orderDuration > 0) activeSlave.orderTimer = activeSlave.orderDuration;
+  renderSlaveUI();
+};
+
+window.setSlaveDuration = function(sec) {
+  if (!activeSlave) return;
+  activeSlave.orderDuration = sec;
+  activeSlave.orderTimer = sec;
+  renderSlaveUI();
+};
+
+window.giveItemToSlave = function(uid) {
+  if (!activeSlave) return;
+  const item = removeItemFromGridByUid(player.bagGrid, uid);
+  if (!item) return;
+  if (item.type === 'food') { activeSlave.food++; showMsg(`已交給 ${activeSlave.name} 1 份罐裝食品`); }
+  else if (item.type === 'water') { activeSlave.water++; showMsg(`已交給 ${activeSlave.name} 1 瓶水`); }
+  else if (item.type.startsWith('eq:')) {
+    const eqId = item.type.slice(3);
+    const def = EQUIPMENTS.find(e => e.id === eqId);
+    if (activeSlave.eq) {
+      addItemToGrid(player.bagGrid, `eq:${activeSlave.eq.id}`, { eqData: activeSlave.eq });
+    }
+    activeSlave.eq = item.eqData ? { ...item.eqData, curCd: 0, reloading: 0 } : makeEqInstance(def);
+    showMsg(`已為 ${activeSlave.name} 裝備「${activeSlave.eq.name}」`);
+  } else if (item.type.startsWith('it:')) {
+    const itId = item.type.slice(3);
+    const def = ITEMS.find(i => i.id === itId);
+    activeSlave.items.push(item.itData ? { ...item.itData, curCd: 0 } : { ...def, curCd: 0, curCharges: def.charges || null });
+    showMsg(`已交給 ${activeSlave.name} 道具「${def.name}」（將自動使用）`);
+  } else {
+    addItemToGrid(player.bagGrid, item.type);
+    showMsg('奴隸無法裝備該物品');
+  }
+  renderSlaveUI();
+  updateHUD();
+};
+
+window.takeItemFromSlave = function(kind, idx) {
+  if (!activeSlave) return;
+  if (kind === 'item') {
+    const it = activeSlave.items[idx];
+    if (!it) return;
+    if (!addItemToGrid(player.bagGrid, `it:${it.id}`, { itData: it })) { showMsg('你的隨身背包空間不足'); return; }
+    activeSlave.items.splice(idx, 1);
+    showMsg(`已取回道具「${it.name}」`);
+  } else if (kind === 'food' && activeSlave.food > 0) {
+    if (!addItemToGrid(player.bagGrid, 'food')) { showMsg('你的隨身背包空間不足'); return; }
+    activeSlave.food--;
+  } else if (kind === 'water' && activeSlave.water > 0) {
+    if (!addItemToGrid(player.bagGrid, 'water')) { showMsg('你的隨身背包空間不足'); return; }
+    activeSlave.water--;
+  }
+  renderSlaveUI();
+  updateHUD();
+};
+
+function renderSlaveUI() {
+  if (!activeSlave) return;
+  const s = activeSlave;
+  document.getElementById('slave-modal-title').textContent = `⛓ ${s.name}`;
+  const orderNames = { scavenge: '檢屍體（自動避敵）', guard: s.guardCarIdx >= 0 ? `駐守 ${s.guardCarIdx + 1}號車廂` : '駐守車廂（全車巡邏）', hunt: '獵殺敵人（游擊戰術）', idle: '原地待命' };
+  const timeTxt = s.orderDuration > 0 ? `剩餘 ${Math.ceil(s.orderTimer)}s` : '持續執行（無限）';
+  document.getElementById('slave-modal-badge').textContent = `${orderNames[s.order] || s.order} · ${timeTxt}`;
+
+  const carBtns = [
+    `<button class="vp-btn sm ${s.order === 'guard' && s.guardCarIdx === -1 ? 'go' : ''}" onclick="setSlaveOrder('guard', -1)">全車自動巡邏</button>`,
+    ...vehicle.cars.map((c, idx) => `<button class="vp-btn sm ${s.order === 'guard' && s.guardCarIdx === idx ? 'go' : ''}" onclick="setSlaveOrder('guard', ${idx})">駐守 ${c.id}號車廂</button>`)
+  ].join('');
+
+  const durBtns = [0, 30, 60, 120, 180].map(sec =>
+    `<button class="vp-btn sm ${s.orderDuration === sec ? 'go' : ''}" onclick="setSlaveDuration(${sec})">${sec === 0 ? '無限' : sec + '秒'}</button>`
+  ).join('');
+
+  const slaveItemsHtml = s.items.length > 0
+    ? s.items.map((it, i) => `<span class="sell-chip" style="display:inline-flex;margin:2px;"><span>${it.name}${it.curCharges !== null ? `(${it.curCharges})` : ''}</span><button class="vp-btn sm" onclick="takeItemFromSlave('item', ${i})">取回</button></span>`).join('')
+    : '<span style="color:#64748b;">無額外道具</span>';
+
+  const giveCandidates = player.bagGrid.items.filter(it => it.type === 'food' || it.type === 'water' || it.type.startsWith('eq:') || it.type.startsWith('it:'));
+  const giveHtml = giveCandidates.length > 0
+    ? giveCandidates.map(it => {
+        const m = getInvItemMeta(it);
+        return `<button class="vp-btn sm" onclick="giveItemToSlave(${it.uid})">${m.icon} 給予 ${m.name}</button>`;
+      }).join('')
+    : '<span style="color:#64748b;">你的隨身背包中沒有可交給奴隸的武器、道具或食物</span>';
+
+  document.getElementById('slave-modal-body').innerHTML = `
+    <div class="pause-stat-grid" style="margin-bottom:10px;">
+      <div class="pause-stat-item"><div class="pause-stat-label">生命值</div><div class="pause-stat-val" style="color:#4ade80;">${Math.ceil(s.hp)} / ${s.maxHp}</div></div>
+      <div class="pause-stat-item"><div class="pause-stat-label">飢餓 / 口渴（會自動從倉庫拿食物）</div><div class="pause-stat-val">${Math.ceil(s.hunger)} / ${Math.ceil(s.thirst)}</div></div>
+    </div>
+    <div style="font-size:12px;font-weight:700;color:#fbbf24;margin-bottom:6px;">1. 下達作戰命令</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+      <button class="vp-btn ${s.order === 'scavenge' ? 'go' : ''}" onclick="setSlaveOrder('scavenge')">🪲 檢屍體（自動避敵）</button>
+      <button class="vp-btn ${s.order === 'guard' ? 'go' : ''}" onclick="setSlaveOrder('guard')">🛡 駐守車廂</button>
+      <button class="vp-btn ${s.order === 'hunt' ? 'go' : ''}" onclick="setSlaveOrder('hunt')">⚔ 獵殺敵人（游擊）</button>
+      <button class="vp-btn ${s.order === 'idle' ? 'go' : ''}" onclick="setSlaveOrder('idle')">⏸ 原地待命</button>
+    </div>
+    ${s.order === 'guard' ? `<div style="margin-bottom:10px;"><div style="font-size:11px;color:#94a3b8;margin-bottom:4px;">指定駐守車廂（不指定則全車自動巡邏）：</div><div style="display:flex;gap:5px;flex-wrap:wrap;">${carBtns}</div></div>` : ''}
+    <div style="font-size:12px;font-weight:700;color:#38bdf8;margin-bottom:6px;">2. 設定命令執行時間</div>
+    <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:12px;">${durBtns}</div>
+    <div style="font-size:12px;font-weight:700;color:#ddd6fe;margin-bottom:6px;">3. 奴隸裝備與背包（會自動使用）</div>
+    <div style="padding:8px 10px;border-radius:8px;background:rgba(15,23,42,0.75);border:1px solid rgba(148,163,184,0.2);font-size:12px;margin-bottom:8px;">
+      <div>目前武器：<b style="color:#fde68a;">${s.eq ? s.eq.name : '無'}</b> ｜ 自帶糧食：🥫<b>${s.food}</b> 💧<b>${s.water}</b>
+        ${s.food > 0 ? `<button class="vp-btn sm" style="margin-left:6px;" onclick="takeItemFromSlave('food',0)">取食物</button>` : ''}
+        ${s.water > 0 ? `<button class="vp-btn sm" onclick="takeItemFromSlave('water',0)">取水</button>` : ''}
+      </div>
+      <div style="margin-top:6px;">攜帶道具：${slaveItemsHtml}</div>
+    </div>
+    <div style="font-size:11px;color:#94a3b8;margin-bottom:4px;">從你的隨身背包移交武器、道具或食物給奴隸：</div>
+    <div style="display:flex;gap:5px;flex-wrap:wrap;">${giveHtml}</div>
+  `;
+}
+
+function slaveAttackEnemy(s, target) {
+  if (!s.eq || s.eq.curCd > 0) return;
+  const ang = Math.atan2(target.y - s.y, target.x - s.x);
+  s.angle = ang;
+  const id = s.eq.id;
+  const dm = dmgMult * getEqDmgMult(s.eq);
+  if (id === 'pistol' || id === 'smg' || id === 'rifle' || id === 'sniper' || id === 'rocket') {
+    s.eq.curCd = (s.eq.cd * getEqCdMult(s.eq)) * 1.15;
+    const spd = id === 'sniper' ? 1400 : (id === 'rocket' ? 520 : 720);
+    const dmg = (id === 'rocket' ? 105 : (id === 'sniper' ? 80 : (id === 'rifle' ? 22 : (id === 'smg' ? 13 : 20)))) * dm;
+    bullets.push({
+      x: s.x + Math.cos(ang) * 18, y: s.y + Math.sin(ang) * 18,
+      px: s.x, py: s.y, sx: s.x, sy: s.y,
+      k: id, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd,
+      dmg, life: 1.1, pierce: id === 'sniper' ? 3 : 1, hitSet: id === 'sniper' ? new Set() : null,
+      explosive: id === 'rocket', splashR: 115
+    });
+  } else if (id === 'medkit') {
+    if (s.hp < s.maxHp * 0.75) {
+      s.eq.curCd = 2.5;
+      s.hp = Math.min(s.maxHp, s.hp + 28);
+      spawnFloatText(s.x, s.y - 18, '+28 HP', '#34d399');
+    }
+  } else {
+    // 近戰武器
+    s.eq.curCd = (s.eq.cd * getEqCdMult(s.eq)) * 1.1;
+    const reach = (id === 'hammer' || id === 'poleaxe' || id === 'spear') ? 86 : 56;
+    const dmg = (id === 'hammer' ? 68 : (id === 'poleaxe' ? 54 : (id === 'spear' ? 42 : (id === 'fireaxe' ? 32 : 20)))) * dm;
+    effects.push({ type: 'arc', x: s.x, y: s.y, ang, r: reach * 0.75, spread: 1.2, life: 0.2, maxLife: 0.2, color: '#ddd6fe', w: 4 });
+    if (dist(s.x, s.y, target.x, target.y) < reach + target.r) {
+      damageEnemy(target, dmg);
+      enemyFx(target, id === 'hammer' ? 0.6 : 0.15, Math.cos(ang) * 24, Math.sin(ang) * 24);
+    }
+  }
+}
+
+function slaveAutoUseItems(s, nearestEn) {
+  if (!nearestEn || s.itemCd > 0 || !s.items || s.items.length === 0) return;
+  const d = dist(s.x, s.y, nearestEn.x, nearestEn.y);
+  for (let i = s.items.length - 1; i >= 0; i--) {
+    const it = s.items[i];
+    if (it.curCd > 0) continue;
+    if (it.id === 'grenade' && d < 280 && d > 85) {
+      thrown.push({ kind: 'grenade', sx: s.x, sy: s.y, tx: nearestEn.x, ty: nearestEn.y, t: 0, dur: 0.42, spin: 10, hmax: 34 });
+      it.curCd = 3.0; s.itemCd = 1.6;
+      if (it.curCharges !== null) { it.curCharges--; if (it.curCharges <= 0) s.items.splice(i, 1); }
+      return;
+    } else if (it.id === 'shock' && d < 250) {
+      thrown.push({ kind: 'shock', sx: s.x, sy: s.y, tx: nearestEn.x, ty: nearestEn.y, t: 0, dur: 0.36, spin: 10, hmax: 28 });
+      it.curCd = 6.0; s.itemCd = 1.6;
+      return;
+    } else if (it.id === 'thorns' && d < 140) {
+      traps.push({ x: s.x, y: s.y, r: 38, life: 20, age: 0 });
+      it.curCd = 6.0; s.itemCd = 1.6;
+      return;
+    }
+  }
+}
+
+function updateSlaves(dt) {
+  if (!slaves || slaves.length === 0 || !vehicle) return;
+  const carRects = getCarRects(vehicle);
+  const lastRect = carRects[carRects.length - 1];
+  const truckL = lastRect.left + 18, truckR = vehicle.x + 14;
+
+  for (let i = slaves.length - 1; i >= 0; i--) {
+    const s = slaves[i];
+    if (s.hp <= 0) {
+      showMsg(`💀 ${s.name} 已陣亡`);
+      slaves.splice(i, 1);
+      continue;
+    }
+    if (s.eq && s.eq.curCd > 0) s.eq.curCd = Math.max(0, s.eq.curCd - dt);
+    if (s.itemCd > 0) s.itemCd = Math.max(0, s.itemCd - dt);
+    (s.items || []).forEach(it => { if (it.curCd > 0) it.curCd = Math.max(0, it.curCd - dt); });
+
+    // 飢餓與口渴消耗 + 自動拿食物與水
+    s.hunger = Math.max(0, s.hunger - dt * 0.09);
+    s.thirst = Math.max(0, s.thirst - dt * 0.11);
+    if (s.hunger < 45) {
+      if (s.food > 0) { s.food--; s.hunger = Math.min(s.maxHunger, s.hunger + 45); s.hp = Math.min(s.maxHp, s.hp + 15); }
+      else if (removeSupplyFromAllStorage('food')) { s.hunger = Math.min(s.maxHunger, s.hunger + 45); s.hp = Math.min(s.maxHp, s.hp + 15); spawnFloatText(s.x, s.y - 18, '🥫 自動進食', '#fb923c'); }
+    }
+    if (s.thirst < 45) {
+      if (s.water > 0) { s.water--; s.thirst = Math.min(s.maxThirst, s.thirst + 55); s.hp = Math.min(s.maxHp, s.hp + 10); }
+      else if (removeSupplyFromAllStorage('water')) { s.thirst = Math.min(s.maxThirst, s.thirst + 55); s.hp = Math.min(s.maxHp, s.hp + 10); spawnFloatText(s.x, s.y - 18, '💧 自動飲水', '#38bdf8'); }
+    }
+
+    // 命令倒數計時
+    if (s.orderDuration > 0 && s.orderTimer > 0) {
+      s.orderTimer -= dt;
+      if (s.orderTimer <= 0) {
+        s.orderTimer = 0;
+        s.orderDuration = 0;
+        s.order = 'guard';
+        s.guardCarIdx = -1;
+        showMsg(`⛓ ${s.name} 命令執行時間已到，自動返回車廂巡邏`);
+      }
+    }
+
+    // 找附近敵人
+    let nearestEn = null, nearEnD = Infinity;
+    enemies.forEach(en => {
+      if (en.dead || en.passive) return;
+      const d = dist(s.x, s.y, en.x, en.y);
+      if (d < nearEnD) { nearEnD = d; nearestEn = en; }
+    });
+
+    // 敵人近身時奴隸承受微幅傷害（只在車外）
+    if (!s.inVehicle && nearestEn && nearEnD < nearestEn.r + s.r + 8) {
+      s.hp -= (nearestEn.dmg || 10) * 0.45 * dt;
+    }
+
+    let vx = 0, vy = 0;
+    const isRanged = s.eq && ['pistol', 'smg', 'rifle', 'sniper', 'rocket'].includes(s.eq.id);
+
+    if (s.order === 'scavenge') {
+      // 檢屍體：撿地面屍體搬回車廂，並主動避開附近敵人！
+      if (s.carrying) {
+        const homeX = vehicle.x - 36, homeY = vehicle.y + 18;
+        const dHome = dist(s.x, s.y, homeX, homeY);
+        if (dHome < 28) {
+          const nc = { id: `k_${mp.myId || 'L'}_${worldObjSeq++}`, x: homeX + (Math.random() - 0.5) * 20, y: homeY + (Math.random() - 0.5) * 14, rot: Math.random() * 6.28, type: s.carrying.type, inTruck: true };
+          corpses.push(nc);
+          if (mp.active) mpSend({ type: 'world_op', op: { kind: 'corpse_add', corpse: { ...nc, ox: nc.x - vehicle.x, oy: nc.y - vehicle.y } } });
+          s.carrying = null;
+          s.inVehicle = 'rear';
+          spawnFloatText(s.x, s.y - 18, '🪲 已搬回車廂', '#a3e635');
+        } else {
+          const a = Math.atan2(homeY - s.y, homeX - s.x);
+          vx = Math.cos(a); vy = Math.sin(a);
+          s.inVehicle = null;
+        }
+      } else {
+        let bestC = null, bestIdx = -1, bestD = Infinity;
+        corpses.forEach((c, idx) => {
+          if (c.inTruck) return;
+          const d = dist(s.x, s.y, c.x, c.y);
+          if (d < bestD) { bestD = d; bestC = c; bestIdx = idx; }
+        });
+        if (bestC) {
+          if (bestD < 26) {
+            const picked = corpses.splice(bestIdx, 1)[0];
+            if (mp.active && picked.id) mpSend({ type: 'world_op', op: { kind: 'corpse_remove', kid: picked.id } });
+            s.carrying = { type: picked.type || 'humanoid' };
+          } else {
+            const a = Math.atan2(bestC.y - s.y, bestC.x - s.x);
+            vx = Math.cos(a); vy = Math.sin(a);
+            s.inVehicle = null;
+          }
+        } else {
+          // 沒有地面屍體時先回車廂待命
+          const homeX = vehicle.x - 36, homeY = vehicle.y + 18;
+          if (dist(s.x, s.y, homeX, homeY) > 28) {
+            const a = Math.atan2(homeY - s.y, homeX - s.x);
+            vx = Math.cos(a); vy = Math.sin(a);
+          } else s.inVehicle = 'rear';
+        }
+      }
+      // 檢屍自動避敵向量（與 170px 內所有敵人保持斥力）
+      enemies.forEach(en => {
+        if (en.dead || en.passive) return;
+        const d = dist(s.x, s.y, en.x, en.y);
+        if (d < 170 && d > 1) {
+          const push = (170 - d) / 170 * 2.1;
+          vx += ((s.x - en.x) / d) * push;
+          vy += ((s.y - en.y) / d) * push;
+        }
+      });
+    } else if (s.order === 'guard') {
+      s.inVehicle = 'rear';
+      const targetCar = (s.guardCarIdx >= 0 && carRects[s.guardCarIdx]) ? carRects[s.guardCarIdx] : null;
+      if (targetCar) {
+        const tx = targetCar.idx === 0 ? (vehicle.x - 24) : targetCar.x;
+        const ty = vehicle.y + 18;
+        if (dist(s.x, s.y, tx, ty) > 10) {
+          const a = Math.atan2(ty - s.y, tx - s.x);
+          vx = Math.cos(a); vy = Math.sin(a);
+        }
+      } else {
+        // 全車自動來回巡邏
+        if (s.x <= truckL + 10) s.patrolDir = 1;
+        else if (s.x >= truckR - 10) s.patrolDir = -1;
+        vx = s.patrolDir * 0.45;
+        vy = clamp((vehicle.y + 18 - s.y) * 0.05, -0.4, 0.4);
+      }
+      if (nearestEn && nearEnD < (isRanged ? 420 : 120)) {
+        slaveAttackEnemy(s, nearestEn);
+        slaveAutoUseItems(s, nearestEn);
+      }
+    } else if (s.order === 'hunt') {
+      s.inVehicle = null;
+      s.strafeT -= dt;
+      if (s.strafeT <= 0) { s.strafeT = 1.4 + Math.random() * 1.4; s.strafeDir = -s.strafeDir; }
+      if (nearestEn) {
+        const a = Math.atan2(nearestEn.y - s.y, nearestEn.x - s.x);
+        const optMin = isRanged ? 175 : 44;
+        const optMax = isRanged ? 285 : 68;
+        if (nearEnD > optMax) {
+          // 靠近目標同時微幅側移游擊
+          vx = Math.cos(a) + Math.cos(a + Math.PI / 2) * 0.35 * s.strafeDir;
+          vy = Math.sin(a) + Math.sin(a + Math.PI / 2) * 0.35 * s.strafeDir;
+        } else if (nearEnD < optMin || (!isRanged && s.eq && s.eq.curCd > 0.15)) {
+          // 游擊拉打後撤！
+          vx = -Math.cos(a) + Math.cos(a + Math.PI / 2) * 0.55 * s.strafeDir;
+          vy = -Math.sin(a) + Math.sin(a + Math.PI / 2) * 0.55 * s.strafeDir;
+        } else {
+          // 保持最佳距離繞圈側射
+          vx = Math.cos(a + Math.PI / 2) * s.strafeDir;
+          vy = Math.sin(a + Math.PI / 2) * s.strafeDir;
+        }
+        if (nearEnD < (isRanged ? 460 : 88)) {
+          slaveAttackEnemy(s, nearestEn);
+          slaveAutoUseItems(s, nearestEn);
+        }
+      } else {
+        // 無敵人時在卡車周圍警戒游走
+        const tx = vehicle.x - 40, ty = vehicle.y + 18;
+        if (dist(s.x, s.y, tx, ty) > 65) {
+          const a = Math.atan2(ty - s.y, tx - s.x);
+          vx = Math.cos(a); vy = Math.sin(a);
+        }
+      }
+    }
+
+    const vlen = Math.hypot(vx, vy);
+    if (vlen > 0.01) {
+      const spd = s.carrying ? s.speed * 0.65 : s.speed;
+      s.x = clamp(s.x + (vx / vlen) * spd * dt, 30, WORLD.w - 30);
+      s.y = clamp(s.y + (vy / vlen) * spd * dt, 30, WORLD.h - 30);
+      s.angle = Math.atan2(vy, vx);
+      s.walkPhase += dt * 11;
+    }
+    if (s.inVehicle === 'rear') {
+      s.x = clamp(s.x, truckL, truckR);
+      s.y = clamp(s.y, vehicle.y - vehicle.h / 2 + 20, vehicle.y + vehicle.h / 2 - 20);
+    }
+  }
+}
+
+function drawSlaves() {
+  if (!slaves || slaves.length === 0) return;
+  const tagMap = { scavenge: '檢屍', guard: '駐守', hunt: '獵殺', idle: '待命' };
+  slaves.forEach(s => {
+    ctx.save();
+    ctx.translate(s.x, s.y);
+    ctx.rotate(s.angle);
+    // 身體與防彈肩甲
+    ctx.fillStyle = s.color || '#94a3b8';
+    ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.ellipse(0, 0, 9.5, 11.2, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    // 頭盔與紫色識別環
+    ctx.fillStyle = '#334155';
+    ctx.beginPath(); ctx.arc(1, 0, 6.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = '#a78bfa'; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.arc(1, 0, 7.6, 0, Math.PI * 2); ctx.stroke();
+    // 搬運中的屍體或武器指示
+    if (s.carrying) {
+      const cm = CORPSE_TYPES[s.carrying.type] || CORPSE_TYPES.humanoid;
+      ctx.fillStyle = cm.shell; ctx.strokeStyle = cm.accent; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.ellipse(13, 0, 6.5, 9, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    } else if (s.eq) {
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(8, -1.8, 13, 3.6);
+    }
+    ctx.restore();
+
+    // 頭頂名稱、血條與 [F] 提示
+    const near = player && !player.downed && dist(player.x, player.y, s.x, s.y) < 54;
+    ctx.save();
+    ctx.font = '700 9.5px "Inter", "Microsoft JhengHei"';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = near ? '#fef08a' : '#ddd6fe';
+    ctx.fillText(near ? `[F] 指揮 ${s.name}` : `${s.name} [${tagMap[s.order] || ''}]`, s.x, s.y - 21);
+    const pct = Math.max(0, s.hp / s.maxHp);
+    ctx.fillStyle = 'rgba(15,23,42,0.85)'; ctx.fillRect(s.x - 14, s.y - 17, 28, 3.5);
+    ctx.fillStyle = '#a78bfa'; ctx.fillRect(s.x - 14, s.y - 17, 28 * pct, 3.5);
+    ctx.restore();
+  });
 }
 
 // ================= 汽車改裝鋪操作函式 =================
@@ -5019,8 +5870,7 @@ window.garageUpgradeFuel = function() {
 };
 
 window.garageAddCar = function() {
-  if (vehicle.cars.length >= MAX_CARS) { showMsg('車廂數量已達上限'); return; }
-  const price = vehicle.cars.length === 1 ? 100 : 160;
+  const price = 100 + (vehicle.cars.length - 1) * 60;
   if (commission < price) { showMsg(`個人傭金不足（需要 ${price}）`); return; }
   commission -= price;
   const newId = vehicle.cars.length + 1;
@@ -6045,6 +6895,7 @@ function mpNetUpdate(dt) {
       vehicle.x = nx; vehicle.y = ny;
       if (player.inVehicle === 'rear') { player.x += dx; player.y += dy; }
       corpses.forEach(c => { if (c.inTruck) { c.x += dx; c.y += dy; } });
+      slaves.forEach(s => { if (s.inVehicle) { s.x += dx; s.y += dy; } });
     }
   }
 
@@ -6302,7 +7153,8 @@ function handleMpMessage(msg) {
   } else if (msg.type === 'action_event' && state === 'playing') {
     const ev = msg.event;
     if (ev && ev.kind === 'shot') {
-      bullets.push({ x: ev.x, y: ev.y, px: ev.x, py: ev.y, sx: ev.x, sy: ev.y, k: ev.gun || 'pistol', vx: ev.vx, vy: ev.vy, dmg: ev.dmg || 18, life: 1.0, remote: true });
+      const rPierce = ev.gun === 'sniper' ? 3 : 1;
+      bullets.push({ x: ev.x, y: ev.y, px: ev.x, py: ev.y, sx: ev.x, sy: ev.y, k: ev.gun || 'pistol', vx: ev.vx, vy: ev.vy, dmg: ev.dmg || 18, life: ev.gun === 'rocket' ? 1.45 : (ev.gun === 'sniper' ? 1.3 : 1.0), pierce: rPierce, hitSet: rPierce > 1 ? new Set() : null, explosive: ev.gun === 'rocket', splashR: 125, remote: true });
     } else if (ev && ev.kind === 'throw') {
       thrown.push({ kind: ev.tKind, sx: ev.sx, sy: ev.sy, tx: ev.tx, ty: ev.ty, t: 0, dur: ev.dur, spin: ev.spin, hmax: ev.hmax, remote: true });
       const rp = mp.remotePlayers.get(msg.id);
@@ -6494,8 +7346,10 @@ function buildSaveData() {
       inVehicle: player.inVehicle,
       radarOn: player.radarOn,
       bugAbility: player.bugAbility,
-      bugShield: player.bugShield || 0
+      bugShield: player.bugShield || 0,
+      bodyMods: player.bodyMods || { dmg: 0, spd: 0, aspd: 0, hp: 0, surv: 0 }
     },
+    slaves,
     corpses,
     crates,
     traps,
@@ -6565,7 +7419,7 @@ function applySaveData(data) {
   invUidCounter = data.invUidCounter || 100;
   activeStorageKey = data.activeStorageKey || 'storage:0:1';
 
-  if (vehicle.cars.length === 0 || vehicle.cars.length > MAX_CARS) {
+  if (data.vehicle.cars.length === 0) {
     showMsg('存檔車廂資料異常，無法導入');
     return;
   }
@@ -6641,8 +7495,11 @@ function applySaveData(data) {
     trackedTarget: null, drone: null, swing: null,
     bashTime: 0, recoil: 0, spread: 0, walkPhase: 0, muzzleFlash: 0, aimHit: null,
     useT: 0, blockT: 0, throwT: 0,
-    bugDashTime: 0, bugDashDx: 0, bugDashDy: 0, bugDashHit: null
+    bugDashTime: 0, bugDashDx: 0, bugDashDy: 0, bugDashHit: null,
+    bodyMods: data.player.bodyMods || { dmg: 0, spd: 0, aspd: 0, hp: 0, surv: 0 },
+    helperDrone: null
   };
+  slaves = Array.isArray(data.slaves) ? data.slaves : [];
   if (player.bugAbility) player.bugAbility.cd = 0;
 
   // 重置所有介面與輸入暫存狀態，避免殘留舊局的選取／拖曳／商店資料
@@ -6882,7 +7739,7 @@ function updateHUD() {
     let statusTxt = '就緒';
     if (e.reloading > 0) statusTxt = `換彈 ${e.reloading.toFixed(1)}s`;
     else if (e.curCd > 0) statusTxt = `${e.curCd.toFixed(1)}s`;
-    else if (e.magSize) statusTxt = `彈藥 ${e.ammo}/${e.magSize}`;
+    else if (e.magSize) statusTxt = `彈藥 ${e.ammo}/${getEqMagSize(e)}`;
     return `
       <div class="slot ${player.eqIdx === idx ? 'active' : ''}">
         <div class="slot-key">[${idx === 0 ? 'Q' : 'E'}] ${e.cat}</div>
@@ -7293,10 +8150,10 @@ function fxMuzzleFlash(x, size, k) {
 // ---------- 槍枝 ----------
 function fxDrawGun(p, eq) {
   const id = eq.id, rec = p.recoil;
-  const mz = id === 'rifle' ? 46 : (id === 'smg' ? 35 : 28);
+  const mz = id === 'sniper' ? 58 : (id === 'rocket' ? 46 : (id === 'rifle' ? 46 : (id === 'smg' ? 35 : 28)));
 
   // 雷射瞄準線
-  let maxD = 520, hitEn = null;
+  let maxD = id === 'sniper' ? 880 : 520, hitEn = null;
   const cos = Math.cos(p.angle), sin = Math.sin(p.angle);
   enemies.forEach(en => {
     const vx = en.x - p.x, vy = en.y - p.y;
@@ -7360,7 +8217,7 @@ function fxDrawGun(p, eq) {
     ctx.fillStyle = '#0f172a'; ctx.strokeStyle = '#334155'; ctx.lineWidth = 0.8;
     roundRect(ctx, 25 + gx, -2, 10, 4, 1.5); ctx.fill(); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(28 + gx, -2); ctx.lineTo(28 + gx, 2); ctx.moveTo(31 + gx, -2); ctx.lineTo(31 + gx, 2); ctx.stroke();
-  } else {
+  } else if (id === 'rifle') {
     ctx.fillStyle = '#4a3320'; ctx.strokeStyle = '#1c1208'; ctx.lineWidth = 0.9;
     roundRect(ctx, 0 + gx, -2.8, 11, 5.6, 2); ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#18181b'; ctx.fillRect(-1.5 + gx, -3, 2, 6);
@@ -7378,16 +8235,48 @@ function fxDrawGun(p, eq) {
     ctx.fillStyle = '#1e293b'; ctx.fillRect(37 + gx, -1, 8, 2);
     ctx.fillStyle = '#0f172a'; ctx.fillRect(44 + gx, -1.8, 3.4, 3.6);
   }
-  if (p.muzzleFlash > 0) fxMuzzleFlash(mz - rec * 0.6, id === 'rifle' ? 1.25 : (id === 'smg' ? 0.95 : 0.85), p.muzzleFlash / 0.07);
+  if (id === 'sniper') {
+    // 覆蓋改繪為長程戰術狙擊槍（重型托架、拉機柄、高倍狙擊鏡、折疊腳架與大型制退器）
+    ctx.fillStyle = '#1e293b'; ctx.strokeStyle = '#090d14'; ctx.lineWidth = 0.9;
+    roundRect(ctx, -4 + gx, -3.1, 14, 6.2, 1.6); ctx.fill(); ctx.stroke(); // 鏤空托架
+    ctx.fillStyle = '#0f172a'; ctx.fillRect(-1.5 + gx, -1.3, 8, 2.6);
+    ctx.fillStyle = '#334155'; roundRect(ctx, 10 + gx, -3.2, 16, 6.4, 1.2); ctx.fill(); ctx.stroke(); // 機匣
+    ctx.fillStyle = '#cbd5e1'; ctx.fillRect(14 + gx, 3.1, 2.2, 3.6); // 右側拉機柄
+    ctx.fillStyle = '#475569'; roundRect(ctx, 18 + gx, 3.2, 4.4, 5.2, 1); ctx.fill(); ctx.stroke(); // 5發彈匣
+    // 大口徑長狙擊鏡
+    ctx.fillStyle = '#0b1220'; ctx.strokeStyle = '#475569'; ctx.lineWidth = 0.8;
+    roundRect(ctx, 12 + gx, -7.2, 18, 4.0, 1.8); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#f59e0b'; ctx.fillRect(29.2 + gx, -6.7, 1.2, 3.0); // 前鍍膜鏡片
+    ctx.fillStyle = '#38bdf8'; ctx.fillRect(12 + gx, -6.6, 1.1, 2.8);   // 目鏡
+    // 精密護木、折疊腳架與超長槍管
+    ctx.fillStyle = '#27272a'; roundRect(ctx, 26 + gx, -2.5, 13, 5.0, 1); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = '#64748b'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(35 + gx, 2.4); ctx.lineTo(42 + gx, 4.6); ctx.moveTo(35 + gx, -2.4); ctx.lineTo(42 + gx, -4.6); ctx.stroke();
+    ctx.fillStyle = '#1e293b'; ctx.fillRect(39 + gx, -1.2, 15, 2.4);
+    ctx.fillStyle = '#0f172a'; ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 0.8;
+    roundRect(ctx, 53 + gx, -2.4, 5.5, 4.8, 1); ctx.fill(); ctx.stroke(); // 制退器
+  }
+  if (id === 'rocket') {
+    // 軍綠扛肩式火箭筒（粗砲管、尾噴口、前端紅彈頭）
+    ctx.fillStyle = '#365314'; ctx.strokeStyle = '#1a2e05'; ctx.lineWidth = 1.1;
+    roundRect(ctx, -10 + gx, -4.4, 52, 8.8, 2.2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#1e293b'; ctx.fillRect(-13 + gx, -5.2, 4, 10.4); // 尾噴口
+    ctx.fillStyle = '#475569'; ctx.fillRect(8 + gx, -5.2, 16, 1.8);   // 上方瞄準軌
+    ctx.fillStyle = '#facc15'; ctx.fillRect(32 + gx, -4.4, 3, 8.8);   // 警戒黃環
+    ctx.fillStyle = '#dc2626'; ctx.strokeStyle = '#7f1d1d'; ctx.lineWidth = 0.9;
+    ctx.beginPath(); ctx.moveTo(42 + gx, -4); ctx.lineTo(50 + gx, 0); ctx.lineTo(42 + gx, 4); ctx.closePath(); ctx.fill(); ctx.stroke(); // 彈頭
+  }
+  if (p.muzzleFlash > 0) fxMuzzleFlash(mz - rec * 0.6, id === 'rocket' ? 1.8 : (id === 'sniper' ? 1.55 : (id === 'rifle' ? 1.25 : (id === 'smg' ? 0.95 : 0.85))), p.muzzleFlash / ((id === 'sniper' || id === 'rocket') ? 0.1 : 0.07));
   ctx.restore();
 
   // 手臂與手套
   const ct = Math.cos(tilt), st = Math.sin(tilt);
   const H = (x, y) => ({ x: x * ct - y * st, y: x * st + y * ct });
   let hr, hl;
-  if (id === 'pistol')    { hr = H(14 + gx * 0.4, 1.4); hl = H(11 + gx * 0.4 + handDx, 3.6); }
-  else if (id === 'smg')  { hr = H(11 + gx * 0.4, 1.8); hl = H(22 + gx * 0.4 + handDx, 3.4); }
-  else                    { hr = H(12 + gx * 0.4, 2);   hl = H(29 + gx * 0.4 + handDx, 0.8); }
+  if (id === 'pistol')      { hr = H(14 + gx * 0.4, 1.4); hl = H(11 + gx * 0.4 + handDx, 3.6); }
+  else if (id === 'smg')    { hr = H(11 + gx * 0.4, 1.8); hl = H(22 + gx * 0.4 + handDx, 3.4); }
+  else if (id === 'sniper') { hr = H(12 + gx * 0.4, 2.2); hl = H(31 + gx * 0.4 + handDx, 0.8); }
+  else                      { hr = H(12 + gx * 0.4, 2);   hl = H(29 + gx * 0.4 + handDx, 0.8); }
   fxArm(2, -9.5, hl.x, hl.y, -2.5);
   fxArm(2, 9.5, hr.x, hr.y, 2.5);
 }
@@ -7642,8 +8531,23 @@ function fxDrawMelee(p, eq) {
   ctx.save();
   ctx.rotate(sa); ctx.translate(ext, 0);
   if (id === 'dagger') fxDrawDagger();
+  else if (id === 'knuckles') {
+    // 黃銅帶刺指虎
+    ctx.fillStyle = '#eab308'; ctx.strokeStyle = '#713f12'; ctx.lineWidth = 1;
+    roundRect(ctx, 13, -7.5, 5, 15, 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#fef08a';
+    for (const sy of [-5, -1.6, 1.6, 5]) { ctx.beginPath(); ctx.moveTo(18, sy - 1); ctx.lineTo(22, sy); ctx.lineTo(18, sy + 1); ctx.closePath(); ctx.fill(); }
+  }
   else if (id === 'fireaxe') fxDrawFireaxe(bs);
   else if (id === 'spear') fxDrawSpear();
+  else if (id === 'hammer') {
+    // 重型雙手戰槌
+    ctx.strokeStyle = '#44403c'; ctx.lineWidth = 4.2; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(-6, 0); ctx.lineTo(54, 0); ctx.stroke();
+    ctx.fillStyle = '#334155'; ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 1.4;
+    roundRect(ctx, 44, -14, 15, 28, 3); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#f97316'; ctx.fillRect(46, -12, 3, 24); ctx.fillRect(54, -12, 3, 24);
+  }
   else fxDrawPoleaxe(bs);
   ctx.restore();
 
@@ -7658,9 +8562,16 @@ function fxDrawMelee(p, eq) {
 
 function drawHeldEquipment(p, eq) {
   const id = eq.id;
-  if (id === 'pistol' || id === 'smg' || id === 'rifle') fxDrawGun(p, eq);
+  if (id === 'pistol' || id === 'smg' || id === 'rifle' || id === 'sniper' || id === 'rocket') fxDrawGun(p, eq);
   else if (id === 'shield' || id === 'heavyshield') fxDrawShield(p, id === 'heavyshield');
   else if (id === 'medkit') fxDrawMedkit(p);
+  else if (id === 'drone') {
+    // 手持無人機遙控器
+    fxArm(2, -9.5, 11, -3, -2); fxArm(2, 9.5, 11, 3, 2);
+    ctx.fillStyle = '#1e293b'; ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1.2;
+    roundRect(ctx, 10, -5, 7, 10, 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#38bdf8'; ctx.fillRect(12, -3, 3, 6);
+  }
   else fxDrawMelee(p, eq);
 }
 
@@ -7901,12 +8812,24 @@ function drawTracker() {
 function drawBullets() {
   bullets.forEach(b => {
     const sp = Math.hypot(b.vx, b.vy) || 1, ux = b.vx / sp, uy = b.vy / sp;
-    const base = b.k === 'rifle' ? 54 : (b.k === 'smg' ? 34 : 40);
+    if (b.k === 'rocket') {
+      const ang = Math.atan2(b.vy, b.vx);
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.rotate(ang);
+      ctx.fillStyle = '#ef4444'; ctx.strokeStyle = '#fef08a'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(10, 0); ctx.lineTo(-7, -3.5); ctx.lineTo(-7, 3.5); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#fb923c';
+      ctx.beginPath(); ctx.arc(-9, 0, 3.5 + Math.random() * 2, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      return;
+    }
+    const base = b.k === 'sniper' ? 115 : (b.k === 'rifle' ? 54 : (b.k === 'smg' ? 34 : 40));
     const len = Math.min(base, b.sx !== undefined ? dist(b.x, b.y, b.sx, b.sy) : base);
     if (len < 2) return;
     const tx = b.x - ux * len, ty = b.y - uy * len;
-    const rgb = b.k === 'rifle' ? '125,211,252' : (b.k === 'smg' ? '253,224,71' : '254,240,138');
-    const w = b.k === 'rifle' ? 2.8 : (b.k === 'smg' ? 2.2 : 2.4);
+    const rgb = b.k === 'sniper' ? '251,146,60' : (b.k === 'rifle' ? '125,211,252' : (b.k === 'smg' ? '253,224,71' : '254,240,138'));
+    const w = b.k === 'sniper' ? 3.4 : (b.k === 'rifle' ? 2.8 : (b.k === 'smg' ? 2.2 : 2.4));
     ctx.save();
     ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
     let g = ctx.createLinearGradient(tx, ty, b.x, b.y);
@@ -8589,10 +9512,10 @@ function drawShopKeeper(x, y, accentColor, phaseOffset) {
 function drawBlackMarket() {
   const cx = WORLD.w / 2;
   const cy = WORLD.h / 2;
-  const px = cx - 610;
-  const py = cy - 356;
-  const pw = 1220;
-  const ph = 196;
+  const px = cx - 470;
+  const py = cy - 455;
+  const pw = 940;
+  const ph = 295;
 
   ctx.save();
 
@@ -8635,8 +9558,8 @@ function drawBlackMarket() {
   // 通往中央公路的入口斜坡與黃黑警示條
   ctx.fillStyle = '#242f42';
   ctx.fillRect(cx - 120, py + ph - 6, 240, 24);
-  drawHazardStripes(px + 20, py + ph - 10, 465, 8, 9, '#eab308', '#18181b');
-  drawHazardStripes(cx + 125, py + ph - 10, 465, 8, 9, '#eab308', '#18181b');
+  drawHazardStripes(px + 20, py + ph - 10, 325, 8, 9, '#eab308', '#18181b');
+  drawHazardStripes(cx + 125, py + ph - 10, 325, 8, 9, '#eab308', '#18181b');
 
   // 廣場中央地面噴漆標記
   ctx.save();
@@ -9099,7 +10022,7 @@ function drawBlackMarket() {
     ctx.font = '800 13px "Inter", "Microsoft JhengHei"';
     ctx.textAlign = 'center';
     ctx.fillText(sh.name, sh.x, sh.y - 2);
-    const subTag = sh.id === 'broker' ? 'SCRAP & BIO-BROKER' : (sh.id === 'supply' ? 'SUPPLY & RATIONS' : (sh.id === 'weapon' ? 'ARMORY & GEAR' : (sh.id === 'garage' ? 'VEHICLE MOD GARAGE' : 'TACTICAL GADGETS')));
+    const subTag = ({ broker:'SCRAP & BIO-BROKER', supply:'SUPPLY & RATIONS', weapon:'ARMORY & GEAR', item:'TACTICAL GADGETS', garage:'VEHICLE MOD GARAGE', biomod:'BIO AUGMENTATION', wepmod:'WEAPON FORGE', slave:'SLAVE MARKET' })[sh.id] || 'BLACK MARKET';
     ctx.fillStyle = 'rgba(203, 213, 225, 0.72)';
     ctx.font = '700 8px "JetBrains Mono", monospace';
     ctx.fillText(subTag, sh.x, sh.y + 7);
@@ -9410,6 +10333,9 @@ function render() {
     });
   }
 
+  // 奴隸單位
+  drawSlaves();
+
   // 玩家本體（倒地時改為橫躺待救姿勢）
   if (player.downed) {
     ctx.save();
@@ -9531,7 +10457,8 @@ function render() {
   drawBullets();
   thrown.forEach(drawThrown);
 
-  // 探索儀與定位儀視覺
+  // 輔助無人機、探索儀與定位儀視覺
+  drawHelperDrone();
   drawRadar();
   if (player.trackedTarget) drawTracker();
 

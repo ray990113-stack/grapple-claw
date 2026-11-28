@@ -7,7 +7,7 @@ const PORT = process.env.PORT || 3000;
 const MAX_MSGS_PER_SEC = 220;              // 單一連線每秒訊息上限（玩家狀態 20Hz + 載具 20Hz + 房主敵人快照 ~12Hz + 事件）
 const VALID_CLASSES = new Set(['guard', 'vanguard', 'support', 'shooter', 'lancer']);
 const VALID_LANES = new Set(['fuel', 'trade', 'village', 'scavenge']);
-const VALID_GUNS = new Set(['pistol', 'smg', 'rifle']);
+const VALID_GUNS = new Set(['pistol', 'smg', 'rifle', 'sniper', 'rocket']);
 
 const num = (v, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 const cleanName = (v, fallback) => String(v || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 14) || fallback;
@@ -155,7 +155,7 @@ function sanitizeEvent(ev) {
       kind: 'shot',
       x: num(ev.x), y: num(ev.y), vx: num(ev.vx), vy: num(ev.vy),
       gun: VALID_GUNS.has(ev.gun) ? ev.gun : 'pistol',
-      dmg: Math.min(60, Math.max(0, num(ev.dmg, 18)))
+      dmg: Math.min(500, Math.max(0, num(ev.dmg, 18)))
     };
   }
   if (ev.kind === 'throw') {
@@ -419,7 +419,7 @@ wss.on('connection', (ws) => {
         ? msg.e.slice(0, 200).map(a => (Array.isArray(a) ? a.slice(0, 16).map(n => num(n)) : null)).filter(Boolean)
         : [];
       const cars = Array.isArray(msg.cars)
-        ? msg.cars.slice(0, 8).map(c => [num(c && c[0]), num(c && c[1])])
+        ? msg.cars.slice(0, 32).map(c => [num(c && c[0]), num(c && c[1])])
         : [];
       broadcastRoom(room, {
         type: 'enemy_sync',
@@ -438,7 +438,7 @@ wss.on('connection', (ws) => {
       if (!host) return;
       const out = { type: msg.type, from: client.id, eid: Math.floor(num(msg.eid, -1)) };
       if (msg.type === 'enemy_hit') {
-        out.amount = Math.min(200, Math.max(0, num(msg.amount)));
+        out.amount = Math.min(600, Math.max(0, num(msg.amount)));
       } else {
         out.stun = Math.min(3, Math.max(0, num(msg.stun)));
         out.dx = Math.min(90, Math.max(-90, num(msg.dx)));
