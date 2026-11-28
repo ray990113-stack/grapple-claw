@@ -135,6 +135,7 @@ function sanitizePlayerState(st) {
     rl: Math.max(0, Math.min(5, num(st.rl))),
     bs: Math.max(0, Math.min(200, num(st.bs))),
     bd: st.bd ? 1 : 0,
+    dn: st.dn ? 1 : 0,
     rd: Math.max(1, Math.floor(num(st.rd, 1))),
     ln: String(st.ln || 'init').slice(0, 12),
     mf: st.mf ? 1 : 0,
@@ -400,6 +401,14 @@ wss.on('connection', (ws) => {
     if (msg.type === 'player_dead') {
       client.aboard = null;
       broadcastRoom(room, { type: 'player_dead', id: client.id }, ws);
+      return;
+    }
+
+    if (msg.type === 'revive_player') {
+      const target = room.members.get(String(msg.targetId || ''));
+      if (target && target.id !== client.id) {
+        safeSend(target.ws, { type: 'revive_player', byId: client.id, byName: client.name });
+      }
       return;
     }
 

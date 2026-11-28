@@ -490,9 +490,10 @@
   .tc-btn.sq small { display: none; }
   .tc-btn.pressed { background: rgba(245,158,11,0.55); border-color: #fbbf24; transform: scale(0.94); }
   .tc-btn.hot { border-color: #34d399; color: #a7f3d0; }
-  #tc-grid-right { position: fixed; z-index: 16; right: calc(8px + env(safe-area-inset-right, 0px)); bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+  #tc-grid-right { position: fixed; z-index: 16; right: calc(8px + env(safe-area-inset-right, 0px)); top: 64px;
     display: grid; grid-template-columns: repeat(3, 44px); gap: 6px; pointer-events: none; }
-  #tc-row-top { position: fixed; z-index: 16; top: 42px; left: 50%; transform: translateX(-50%); display: flex; gap: 5px; pointer-events: none; }
+  #tc-row-topleft { position: fixed; z-index: 16; top: 6px; left: calc(174px + env(safe-area-inset-left, 0px)); display: flex; gap: 5px; pointer-events: none; }
+  #tc-row-midright { position: fixed; z-index: 16; top: 164px; right: calc(8px + env(safe-area-inset-right, 0px)); display: flex; gap: 6px; pointer-events: none; }
   #tcb-boost { position: fixed; left: calc(12px + env(safe-area-inset-left, 0px)); bottom: 118px; width: 48px; height: 48px; border-radius: 50%;
     border-color: #f97316; color: #fed7aa; }
   #tc-rotate-hint { position: fixed; left: 50%; top: 40%; transform: translateX(-50%); z-index: 17; pointer-events: none;
@@ -623,6 +624,11 @@
 </div>
 
 <div id="msg"></div>
+<div id="downed-banner" class="hidden" style="position:fixed;left:50%;bottom:68px;transform:translateX(-50%);z-index:35;background:rgba(15,23,42,0.92);border:1.5px solid #ef4444;border-radius:12px;padding:12px 18px;text-align:center;box-shadow:0 12px 32px rgba(0,0,0,0.65);pointer-events:auto;">
+  <div style="font-size:14px;font-weight:800;color:#fca5a5;">💀 你已重傷倒地！</div>
+  <div style="font-size:11px;color:#cbd5e1;margin:4px 0 10px;">等待隊友靠近按 [F] 或點擊「互動」救援，也可以選擇退出</div>
+  <button class="vp-btn" style="border-color:rgba(248,113,113,0.55);color:#fecaca;" onclick="giveUpAndExit()">🚪 放棄救援並退出戰局</button>
+</div>
 
 <!-- 手機板觸控操控層 -->
 <div id="touch-controls" class="hidden">
@@ -631,11 +637,13 @@
   <div id="tc-stick-move" class="tc-stick"><div class="tc-knob"></div></div>
   <div id="tc-stick-aim" class="tc-stick aim"><div class="tc-knob"></div></div>
 
-  <div id="tc-row-top">
+  <div id="tc-row-topleft">
     <button class="tc-btn sq" id="tcb-bag"><b>背包</b><small>B</small></button>
+    <button class="tc-btn sq" id="tcb-pause"><b>暫停</b><small>ESC</small></button>
+  </div>
+  <div id="tc-row-midright">
     <button class="tc-btn sq" id="tcb-zone"><b>車廂</b><small>T</small></button>
     <button class="tc-btn sq" id="tcb-bug"><b>異蟲</b><small>V</small></button>
-    <button class="tc-btn sq" id="tcb-pause"><b>暫停</b><small>ESC</small></button>
   </div>
 
   <div id="tc-grid-right">
@@ -1844,7 +1852,7 @@ function startGame() {
   activeStorageKey = 'storage:0:1';
 
   player = {
-    x: vehicle.x - vehicle.w / 2 - 46, y: vehicle.y, r: 13.5,
+    x: vehicle.x - 45, y: vehicle.y + 18, r: 13.5,
     hp: 100, maxHp: 100,
     hunger: 100, maxHunger: 100,
     thirst: 100, maxThirst: 100,
@@ -1860,7 +1868,7 @@ function startGame() {
     itemIdx: 0,
     bagGrid: createGrid(BAG_COLS, BAG_ROWS),
     carrying: null,
-    inVehicle: null, // null, 'driver', 'rear'
+    inVehicle: 'rear', // null, 'driver', 'rear'
     radarOn: false,
     trackedTarget: null,
     bashTime: 0,
@@ -1975,8 +1983,10 @@ function startRoundCore(laneId, laneName) {
     player.x = vehicle.x + 76;
     player.y = vehicle.y - 16;
   } else if (player.inVehicle === 'rear') {
-    player.x = vehicle.x - 45;
-    player.y = vehicle.y + 18;
+    const jx = mp.active ? (Math.random() - 0.5) * 34 : 0;
+    const jy = mp.active ? (Math.random() - 0.5) * 22 : 0;
+    player.x = vehicle.x - 45 + jx;
+    player.y = vehicle.y + 18 + jy;
   } else {
     const lastRect = getCarRects(vehicle)[vehicle.cars.length - 1];
     player.x = lastRect.left - 46;
@@ -2133,7 +2143,7 @@ function tcPlaceStick(stickEl, x, y) {
 }
 function tcIdlePos(kind) {
   const w = window.innerWidth, h = window.innerHeight;
-  return kind === 'move' ? { x: Math.min(76, w * 0.12), y: h - 62 } : { x: w - 194, y: h - 54 };
+  return kind === 'move' ? { x: Math.min(76, w * 0.12), y: h - 62 } : { x: w - 62, y: h - 54 };
 }
 function tcResetStickVisual(kind) {
   const el = tcEl('tc-stick-' + kind);
@@ -2335,6 +2345,7 @@ setControlMode(controlMode);
 
 // ================= 玩家互動與行動 =================
 function triggerDash() {
+  if (player.downed) return;
   if (player.inVehicle === 'driver') return;
   if (player.dashCd > 0) return;
   let dx = (keys['d'] ? 1 : 0) - (keys['a'] ? 1 : 0);
@@ -2432,6 +2443,7 @@ function executeBugSkill(skillType) {
 }
 
 function useBugAbility() {
+  if (player.downed) return;
   if (player.inVehicle === 'driver') { showMsg('駕駛座中無法施放異蟲能力'); return; }
   if (!player.bugAbility || player.bugAbility.charges <= 0) {
     showMsg('尚未獲得異蟲能力：請至化學工廠煉製藥劑，並在背包中使用');
@@ -2455,6 +2467,24 @@ function useBugAbility() {
 }
 
 function triggerInteract() {
+  if (player.downed) return;
+  // 0. 優先救援附近倒地的隊友
+  if (mp.active && mp.remotePlayers.size > 0) {
+    for (const rp of mp.remotePlayers.values()) {
+      if ((rp.rd && rp.rd !== round) || (rp.ln && rp.ln !== currentLane.id)) continue;
+      if (rp.dn === 1) {
+        const rx = rp.rx !== undefined ? rp.rx : rp.x;
+        const ry = rp.ry !== undefined ? rp.ry : rp.y;
+        if (dist(player.x, player.y, rx, ry) < 64) {
+          mpSend({ type: 'revive_player', targetId: rp.id });
+          spawnParticles(rx, ry, 16, '#4ade80', 30, 130, 2, 4.5, 0.25, 0.55);
+          spawnFloatText(rx, ry - 24, `💚 已救起 ${rp.name || '隊友'}`, '#4ade80');
+          showMsg(`💚 已成功救起 ${rp.name || '隊友'}！`);
+          return;
+        }
+      }
+    }
+  }
   // 1. 若在駕駛區，按 F 下車至車頭側門外
   if (player.inVehicle === 'driver') {
     exitVehicle();
@@ -3161,6 +3191,7 @@ function landThrown(th) {
 
 // ================= 裝備與道具使用 =================
 function useEquipment() {
+  if (player.downed) return;
   if (player.inVehicle === 'driver') return;
   if (player.carrying) { showMsg('搬運屍體中無法使用裝備'); return; }
   const eq = player.eqs[player.eqIdx];
@@ -3273,6 +3304,7 @@ function useEquipment() {
 }
 
 function useItem() {
+  if (player.downed) return;
   if (player.inVehicle === 'driver') return;
   if (player.carrying) { showMsg('搬運屍體中無法使用道具'); return; }
   const it = player.items[player.itemIdx];
@@ -3491,7 +3523,29 @@ function damageEnemy(en, amount, srcId) {
   }
 }
 
+function setPlayerDowned() {
+  if (player.downed) return;
+  player.downed = true;
+  player.hp = 0;
+  player.carrying = null;
+  player.dashTime = 0;
+  player.bugDashTime = 0;
+  if (player.inVehicle === 'driver') {
+    mpSend({ type: 'claim_driver', claiming: false });
+    player.inVehicle = 'rear';
+  }
+  document.getElementById('downed-banner').classList.remove('hidden');
+  showMsg('💀 你已倒地！等待隊友救援或選擇退出');
+}
+
+window.giveUpAndExit = function() {
+  document.getElementById('downed-banner').classList.add('hidden');
+  if (mp.active) mpSend({ type: 'player_dead' });
+  returnToMainMenu();
+};
+
 function damagePlayer(amount, fromX, fromY) {
+  if (player.downed || (player.reviveInvuln && player.reviveInvuln > 0)) return;
   if (player.dashTime > 0 || player.bugDashTime > 0) return;
   if (player.inVehicle === 'driver') {
     const mainCar = vehicle.cars[0];
@@ -3524,7 +3578,10 @@ function damagePlayer(amount, fromX, fromY) {
   }
   player.hp -= rem;
   addShake(3.5, 0.12);
-  if (player.hp <= 0) endGame('玩家陣亡', `你在第 ${round} 區段（${currentLane.name}）倒下了。`);
+  if (player.hp <= 0) {
+    if (mp.active) setPlayerDowned();
+    else endGame('玩家陣亡', `你在第 ${round} 區段（${currentLane.name}）倒下了。`);
+  }
 }
 
 // ================= 實體防穿透碰撞 =================
@@ -3727,11 +3784,12 @@ function update(dt) {
   }
   player.thirstWarnLv = tLv;
 
-  if (player.hunger <= 0 || player.thirst <= 0) {
+  if (player.reviveInvuln > 0) player.reviveInvuln = Math.max(0, player.reviveInvuln - dt);
+  if (!player.downed && (player.hunger <= 0 || player.thirst <= 0)) {
     player.hp -= dt * 3.5;
     if (player.hp <= 0) {
-      endGame('飢渴衰竭', `你因缺乏補給在第 ${round} 區段倒下了。`);
-      return;
+      if (mp.active) setPlayerDowned();
+      else { endGame('飢渴衰竭', `你因缺乏補給在第 ${round} 區段倒下了。`); return; }
     }
   }
 
@@ -3943,6 +4001,9 @@ function update(dt) {
         showMsg(`燃料不足（需要 ${cost}，目前 ${Math.floor(vehicle.fuel)}），無法離開此區段！`);
       }
     }
+  } else if (player.downed) {
+    // 倒地等待救援時無法移動，但仍隨車廂位置同步
+    resolvePlayerTruckCollision();
   } else if (player.inVehicle !== 'driver') {
     if (player.bugDashTime > 0) {
       player.bugDashTime -= dt;
@@ -5690,6 +5751,7 @@ window.resumeGame = function() {
 window.returnToMainMenu = function() {
   if (mp.active) mpLeaveRoom();
   document.getElementById('pause-screen').classList.add('hidden');
+  document.getElementById('downed-banner').classList.add('hidden');
   document.getElementById('hud').classList.add('hidden');
   document.getElementById('main-menu-screen').classList.remove('hidden');
   document.getElementById('menu-single-view').classList.add('hidden');
@@ -5729,7 +5791,7 @@ function mpPickTarget(en) {
   let best = player, bd = dist(en.x, en.y, player.x, player.y);
   const now = performance.now();
   mp.remotePlayers.forEach(rp => {
-    if (now - rp.lastSeen > 3000 || rp.hp <= 0) return;
+    if (now - rp.lastSeen > 3000 || rp.hp <= 0 || rp.dn === 1) return;
     const rx = rp.rx !== undefined ? rp.rx : rp.x, ry = rp.ry !== undefined ? rp.ry : rp.y;
     const d = dist(en.x, en.y, rx, ry);
     if (d < bd) {
@@ -6024,6 +6086,7 @@ function mpNetUpdate(dt) {
         rl: eqCur && eqCur.reloading > 0 ? Math.round(eqCur.reloading * 100) / 100 : 0,
         bs: player.bugShield > 0 ? Math.round(player.bugShield) : 0,
         bd: player.bugDashTime > 0 ? 1 : 0,
+        dn: player.downed ? 1 : 0,
         rd: round, ln: currentLane.id,
         mf: player.muzzleFlash > 0 ? 1 : 0, rc: Math.round((player.recoil || 0) * 10) / 10,
         sw: (player.swing && player.swing.t > 0) ? [player.swing.id, Math.round(player.swing.t * 1000) / 1000, Math.round(player.swing.dur * 1000) / 1000, player.swing.dir] : null,
@@ -6184,7 +6247,18 @@ function handleMpMessage(msg) {
     mp.remotePlayers.delete(msg.id);
   } else if (msg.type === 'player_dead') {
     const rp = mp.remotePlayers.get(msg.id);
-    if (rp) rp.hp = 0;
+    if (rp) { rp.hp = 0; rp.dn = 0; }
+  } else if (msg.type === 'revive_player') {
+    if (player && player.downed) {
+      player.downed = false;
+      player.hp = Math.round(player.maxHp * 0.5);
+      player.reviveInvuln = 1.5;
+      document.getElementById('downed-banner').classList.add('hidden');
+      spawnParticles(player.x, player.y, 18, '#4ade80', 30, 140, 2, 4.5, 0.25, 0.55);
+      spawnFloatText(player.x, player.y - 24, '💚 已被救起！', '#4ade80');
+      showMsg(`💚 隊友「${msg.byName || '隊友'}」已將你救起！`);
+      updateHUD();
+    }
   } else if (msg.type === 'driver_denied') {
     if (msg.reason === 'outside') showMsg(`還有隊友在車外：${(msg.outside || []).join('、')}，全員上車才能開車`);
     else showMsg(`駕駛座正由隊友「${msg.driverName}」操作中`);
@@ -9312,8 +9386,19 @@ function render() {
   if (mp.active && mp.remotePlayers.size > 0) {
     mp.remotePlayers.forEach(rp => {
       if ((rp.rd && rp.rd !== round) || (rp.ln && rp.ln !== currentLane.id)) return;
-      if (rp.hp !== undefined && rp.hp <= 0) return;
+      if (rp.dn !== 1 && rp.hp !== undefined && rp.hp <= 0) return;
       if (rp.view) {
+        if (rp.dn === 1) {
+          ctx.save();
+          ctx.translate(rp.view.x, rp.view.y);
+          ctx.rotate(1.1);
+          ctx.globalAlpha = 0.72;
+          ctx.fillStyle = rp.color || DEFAULT_SUIT;
+          ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.ellipse(0, 0, 13, 8, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.restore();
+          return;
+        }
         drawPlayer(rp.view);
         if (rp.bs > 0) {
           ctx.save();
@@ -9325,8 +9410,19 @@ function render() {
     });
   }
 
-  // 玩家本體
-  drawPlayer(player);
+  // 玩家本體（倒地時改為橫躺待救姿勢）
+  if (player.downed) {
+    ctx.save();
+    ctx.translate(player.x, player.y);
+    ctx.rotate(1.1);
+    ctx.globalAlpha = 0.78;
+    ctx.fillStyle = player.color || DEFAULT_SUIT;
+    ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.ellipse(0, 0, 13, 8, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.restore();
+  } else {
+    drawPlayer(player);
+  }
 
   // 卡車車頂（依進出平滑透明化）
   drawVehicleRoof(vehicle);
@@ -9342,17 +9438,27 @@ function render() {
       if ((rp.rd && rp.rd !== round) || (rp.ln && rp.ln !== currentLane.id)) return;
       const rx = rp.rx !== undefined ? rp.rx : rp.x, ry = rp.ry !== undefined ? rp.ry : rp.y;
       const hpVal = rp.hp !== undefined ? rp.hp : 100;
-      const dead = hpVal <= 0;
+      const isDowned = rp.dn === 1;
+      const dead = !isDowned && hpVal <= 0;
       ctx.save();
       ctx.font = '700 10px "Inter", "Microsoft JhengHei"';
       ctx.textAlign = 'center';
-      ctx.fillStyle = dead ? '#fca5a5' : '#e0f2fe';
-      ctx.fillText(dead ? `${rp.name || '隊友'} (陣亡)` : (rp.name || '隊友'), rx, ry - 23);
-      if (!dead) {
-        const pct = Math.max(0, Math.min(1, hpVal / (rp.maxHp || 100)));
-        ctx.fillStyle = 'rgba(15,23,42,0.88)'; ctx.fillRect(rx - 16, ry - 19, 32, 4);
-        ctx.fillStyle = pct > 0.35 ? '#34d399' : '#f87171';
-        ctx.fillRect(rx - 16, ry - 19, 32 * pct, 4);
+      if (isDowned) {
+        const pulse = 0.55 + 0.45 * Math.sin(worldTick * 7);
+        ctx.strokeStyle = `rgba(239, 68, 68, ${pulse})`; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(rx, ry, 20 + pulse * 4, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = '#fca5a5';
+        const nearRevive = !player.downed && dist(player.x, player.y, rx, ry) < 64;
+        ctx.fillText(nearRevive ? `[F] 救援 ${rp.name || '隊友'}` : `💀 ${rp.name || '隊友'} (待救援)`, rx, ry - 24);
+      } else {
+        ctx.fillStyle = dead ? '#fca5a5' : '#e0f2fe';
+        ctx.fillText(dead ? `${rp.name || '隊友'} (陣亡)` : (rp.name || '隊友'), rx, ry - 23);
+        if (!dead) {
+          const pct = Math.max(0, Math.min(1, hpVal / (rp.maxHp || 100)));
+          ctx.fillStyle = 'rgba(15,23,42,0.88)'; ctx.fillRect(rx - 16, ry - 19, 32, 4);
+          ctx.fillStyle = pct > 0.35 ? '#34d399' : '#f87171';
+          ctx.fillRect(rx - 16, ry - 19, 32 * pct, 4);
+        }
       }
       ctx.restore();
     });
