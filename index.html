@@ -470,45 +470,49 @@
   .tc-zone { position: fixed; top: 0; bottom: 0; touch-action: none; pointer-events: auto; z-index: 14; }
   #tc-zone-move { left: 0; width: 45%; }
   #tc-zone-aim  { right: 0; width: 55%; }
-  .tc-stick { position: fixed; width: 124px; height: 124px; border-radius: 50%; pointer-events: none; z-index: 15;
-    border: 2px solid rgba(248,250,252,0.30); background: radial-gradient(circle, rgba(148,163,184,0.16), rgba(15,23,42,0.28));
-    opacity: 0.28; transition: opacity .15s; }
-  .tc-stick.active { opacity: 0.95; transition: none; }
-  .tc-stick.aim { border-color: rgba(251,191,36,0.55); }
-  .tc-knob { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px 0 0 -27px; border-radius: 50%;
-    background: radial-gradient(circle at 35% 30%, rgba(255,255,255,0.55), rgba(148,163,184,0.55)); border: 1px solid rgba(255,255,255,0.5);
-    box-shadow: 0 4px 12px rgba(0,0,0,0.5); }
-  .tc-stick.aim .tc-knob { background: radial-gradient(circle at 35% 30%, rgba(254,240,138,0.8), rgba(245,158,11,0.65)); }
+  .tc-stick { position: fixed; width: 88px; height: 88px; border-radius: 50%; pointer-events: none; z-index: 15;
+    border: 1.5px solid rgba(248,250,252,0.26); background: radial-gradient(circle, rgba(148,163,184,0.12), rgba(15,23,42,0.22));
+    opacity: 0.18; transition: opacity .15s; }
+  .tc-stick.active { opacity: 0.88; transition: none; }
+  .tc-stick.aim { border-color: rgba(251,191,36,0.45); }
+  .tc-knob { position: absolute; left: 50%; top: 50%; width: 38px; height: 38px; margin: -19px 0 0 -19px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, rgba(255,255,255,0.52), rgba(148,163,184,0.52)); border: 1px solid rgba(255,255,255,0.45);
+    box-shadow: 0 3px 10px rgba(0,0,0,0.45); }
+  .tc-stick.aim .tc-knob { background: radial-gradient(circle at 35% 30%, rgba(254,240,138,0.75), rgba(245,158,11,0.6)); }
   .tc-btn { position: absolute; pointer-events: auto; touch-action: none; z-index: 16; color: #f8fafc; font-family: inherit;
-    display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; text-align: center;
-    background: rgba(13,17,24,0.72); border: 1.5px solid rgba(148,163,184,0.5); backdrop-filter: blur(4px);
-    box-shadow: 0 6px 16px rgba(0,0,0,0.45); cursor: pointer; padding: 0; }
-  .tc-btn b { font-size: 12px; font-weight: 800; }
-  .tc-btn small { font-size: 9px; color: #fbbf24; font-family: "JetBrains Mono", monospace; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: clip; }
-  .tc-btn.round { width: 54px; height: 54px; border-radius: 50%; position: relative; }
-  .tc-btn.sq { width: 44px; height: 40px; border-radius: 10px; position: relative; }
+    display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.08; text-align: center;
+    background: rgba(13,17,24,0.58); border: 1.5px solid rgba(148,163,184,0.42);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.38); cursor: pointer; padding: 0; }
+  .tc-btn b { font-size: 10px; font-weight: 800; }
+  .tc-btn small { font-size: 8px; color: #fbbf24; font-family: "JetBrains Mono", monospace; max-width: 92%; overflow: hidden; white-space: nowrap; text-overflow: clip; }
+  .tc-btn.round { width: 44px; height: 44px; border-radius: 50%; position: relative; }
+  .tc-btn.sq { width: 38px; height: 26px; border-radius: 7px; position: relative; }
+  .tc-btn.sq small { display: none; }
   .tc-btn.pressed { background: rgba(245,158,11,0.55); border-color: #fbbf24; transform: scale(0.94); }
   .tc-btn.hot { border-color: #34d399; color: #a7f3d0; }
-  #tc-grid-right { position: fixed; z-index: 16; right: calc(10px + env(safe-area-inset-right, 0px)); bottom: calc(66px + env(safe-area-inset-bottom, 0px));
-    display: grid; grid-template-columns: repeat(2, 54px); gap: 8px; pointer-events: none; }
-  #tc-row-top { position: fixed; z-index: 16; top: 76px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; pointer-events: none; }
-  #tcb-boost { position: fixed; left: calc(16px + env(safe-area-inset-left, 0px)); bottom: 178px; width: 64px; height: 64px; border-radius: 50%;
+  #tc-grid-right { position: fixed; z-index: 16; right: calc(8px + env(safe-area-inset-right, 0px)); bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+    display: grid; grid-template-columns: repeat(3, 44px); gap: 6px; pointer-events: none; }
+  #tc-row-top { position: fixed; z-index: 16; top: 42px; left: 50%; transform: translateX(-50%); display: flex; gap: 5px; pointer-events: none; }
+  #tcb-boost { position: fixed; left: calc(12px + env(safe-area-inset-left, 0px)); bottom: 118px; width: 48px; height: 48px; border-radius: 50%;
     border-color: #f97316; color: #fed7aa; }
   #tc-rotate-hint { position: fixed; left: 50%; top: 40%; transform: translateX(-50%); z-index: 17; pointer-events: none;
     padding: 10px 16px; border-radius: 10px; background: rgba(15,23,42,0.92); border: 1px solid #fbbf24; color: #fef3c7; font-size: 13px; font-weight: 700; text-align: center; }
-  body.touch-mode #msg { top: 124px; font-size: 12px; padding: 6px 12px; max-width: 70vw; text-align: center; }
+  body.touch-mode #msg { top: 74px; font-size: 11px; padding: 4px 10px; max-width: 66vw; text-align: center; }
   body.touch-mode .hint-keys { display: none; }
-  body.touch-mode #hud { padding: 8px; padding-left: calc(8px + env(safe-area-inset-left, 0px)); padding-right: calc(8px + env(safe-area-inset-right, 0px)); }
-  body.touch-mode .hud-card { padding: 5px 8px; }
-  body.touch-mode .bar-track { width: 108px; height: 5px; margin-bottom: 3px; }
-  body.touch-mode .mini-bars .bar-track { width: 52px; }
-  body.touch-mode #v-cars-hud { display: none; }
-  body.touch-mode .slot { min-width: 0; padding: 4px 8px; }
-  body.touch-mode .slot-name { font-size: 11px; }
-  body.touch-mode .slot-key, body.touch-mode .slot-cd { font-size: 9px; }
-  body.touch-mode .center-panel { min-width: 0; max-width: 56vw; padding: 8px 10px; }
-  body.touch-mode .vp-btn { padding: 8px 10px; }
-  body.touch-mode .panel { padding: 16px 14px; }
+  body.touch-mode #hud { padding: 5px; padding-left: calc(6px + env(safe-area-inset-left, 0px)); padding-right: calc(6px + env(safe-area-inset-right, 0px)); }
+  body.touch-mode .hud-card { padding: 3px 6px; border-radius: 7px; background: rgba(13,17,24,0.58); backdrop-filter: none; }
+  body.touch-mode .stat-row { font-size: 9px; margin-bottom: 1px; }
+  body.touch-mode .bar-track { width: 82px; height: 4px; margin-bottom: 2px; }
+  body.touch-mode .mini-bars .bar-track { width: 38px; height: 3.5px; }
+  body.touch-mode #v-cars-hud, body.touch-mode #status-sub { display: none; }
+  body.touch-mode #round-num, body.touch-mode #lane-name { font-size: 11px; }
+  body.touch-mode #clock-txt { font-size: 9px; margin-top: 1px; }
+  body.touch-mode .supply-pill { padding: 1px 4px; margin-left: 2px; font-size: 9px; }
+  body.touch-mode #eq-slots, body.touch-mode #bug-ability-slot, body.touch-mode #item-slots { display: none; }
+  body.touch-mode .hud-bottom { justify-content: center; }
+  body.touch-mode .center-panel { min-width: 0; max-width: 48vw; padding: 5px 8px; font-size: 10px; }
+  body.touch-mode .vp-btn { padding: 5px 8px; font-size: 10px; }
+  body.touch-mode .panel { padding: 14px 12px; }
   /* ===== 角色顏色選擇 ===== */
   .color-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .color-swatch { width: 34px; height: 34px; border-radius: 50%; cursor: pointer; border: 2px solid rgba(148,163,184,0.35);
@@ -2119,17 +2123,17 @@ const tc = {
   angle: 0,
   shown: false
 };
-const TC_RADIUS = 56;
+const TC_RADIUS = 40;
 
 function tcEl(id) { return document.getElementById(id); }
 
 function tcPlaceStick(stickEl, x, y) {
-  stickEl.style.left = (x - 62) + 'px';
-  stickEl.style.top = (y - 62) + 'px';
+  stickEl.style.left = (x - 44) + 'px';
+  stickEl.style.top = (y - 44) + 'px';
 }
 function tcIdlePos(kind) {
   const w = window.innerWidth, h = window.innerHeight;
-  return kind === 'move' ? { x: Math.min(110, w * 0.16), y: h - 100 } : { x: w - Math.min(210, w * 0.30), y: h - 100 };
+  return kind === 'move' ? { x: Math.min(76, w * 0.12), y: h - 62 } : { x: w - 194, y: h - 54 };
 }
 function tcResetStickVisual(kind) {
   const el = tcEl('tc-stick-' + kind);
@@ -2207,16 +2211,23 @@ tcBindStick('aim',
     mouse.left = false;
   });
 
+function getViewScale() {
+  if (controlMode === 'touch' || Math.min(W, H) < 520) {
+    return clamp(Math.min(W / 1060, H / 560), 0.6, 0.92);
+  }
+  return 1;
+}
+
 // 每幀：換算準星位置與開火（在 update 內、世界座標計算前呼叫）
-function tcFrame(camX, camY) {
+function tcFrame(camX, camY, sc = 1) {
   if (!player) return;
   tcApplyMoveKeys();
   const a = tc.aim, m = tc.move;
   if (m.id !== null && m.mag > 0.3) tc.angle = m.ang;   // 面向跟隨移動方向，停下時保持最後方向
 
-  const dist = 200;
-  mouse.x = (player.x - camX) + Math.cos(tc.angle) * dist;
-  mouse.y = (player.y - camY) + Math.sin(tc.angle) * dist;
+  const dist = 200 * sc;
+  mouse.x = (player.x - camX) * sc + Math.cos(tc.angle) * dist;
+  mouse.y = (player.y - camY) * sc + Math.sin(tc.angle) * dist;
 
   const firing = a.id !== null;
   mouse.left = firing;
@@ -2282,9 +2293,9 @@ setInterval(() => {
   if (!show) return;
 
   const eq = player.eqs[player.eqIdx];
-  tcEl('tc-eq-name').textContent = eq ? eq.name : '—';
+  tcEl('tc-eq-name').textContent = eq ? (eq.reloading > 0 ? '換彈中' : (eq.magSize ? `${eq.name}${eq.ammo}` : eq.name)) : '—';
   const it = player.items[player.itemIdx];
-  tcEl('tc-it-name').textContent = it ? it.name : '—';
+  tcEl('tc-it-name').textContent = it ? (it.curCharges !== null ? `${it.name}${it.curCharges}` : (it.curCd > 0 ? `${it.curCd.toFixed(0)}s` : it.name)) : '—';
   const driving = player.inVehicle === 'driver';
   tcEl('tcb-boost').classList.toggle('hidden', !driving);
   tcEl('tc-rotate-hint').classList.toggle('hidden', window.innerHeight <= window.innerWidth);
@@ -3724,12 +3735,14 @@ function update(dt) {
     }
   }
 
-  // 攝影機與滑鼠世界座標
-  const camX = clamp(player.x - W / 2, 0, Math.max(0, WORLD.w - W));
-  const camY = clamp(player.y - H / 2, 0, Math.max(0, WORLD.h - H));
-  if (controlMode === 'touch') tcFrame(camX, camY);
-  mouse.wx = mouse.x + camX;
-  mouse.wy = mouse.y + camY;
+  // 攝影機與滑鼠世界座標（支援手機板廣角縮放）
+  const sc = getViewScale();
+  const viewW = W / sc, viewH = H / sc;
+  const camX = clamp(player.x - viewW / 2, 0, Math.max(0, WORLD.w - viewW));
+  const camY = clamp(player.y - viewH / 2, 0, Math.max(0, WORLD.h - viewH));
+  if (controlMode === 'touch') tcFrame(camX, camY, sc);
+  mouse.wx = mouse.x / sc + camX;
+  mouse.wy = mouse.y / sc + camY;
   player.angle = Math.atan2(mouse.wy - player.y, mouse.wx - player.x);
 
   // 冷卻與換彈
@@ -9152,12 +9165,15 @@ function render() {
   ctx.fillRect(0, 0, W, H);
   if (!player) return;
 
-  const camX = clamp(player.x - W / 2, 0, Math.max(0, WORLD.w - W));
-  const camY = clamp(player.y - H / 2, 0, Math.max(0, WORLD.h - H));
+  const sc = getViewScale();
+  const viewW = W / sc, viewH = H / sc;
+  const camX = clamp(player.x - viewW / 2, 0, Math.max(0, WORLD.w - viewW));
+  const camY = clamp(player.y - viewH / 2, 0, Math.max(0, WORLD.h - viewH));
   const sx = shakeTime > 0 ? (Math.random() - 0.5) * shakeMag * 2 : 0;
   const sy = shakeTime > 0 ? (Math.random() - 0.5) * shakeMag * 2 : 0;
 
   ctx.save();
+  ctx.scale(sc, sc);
   ctx.translate(-camX + sx, -camY + sy);
 
   // 荒原地形紋理格線
@@ -9438,34 +9454,34 @@ function render() {
     ctx.fillRect(0, 0, W, H);
     ctx.globalCompositeOperation = 'lighter';
     // 卡車雙頭燈光錐
-    const vpx = vehicle.x + vehicle.w / 2 - camX, vpy = vehicle.y - camY;
-    const gHead = ctx.createRadialGradient(vpx + 40, vpy, 10, vpx + 220, vpy, 300);
+    const vpx = (vehicle.x + vehicle.w / 2 - camX) * sc, vpy = (vehicle.y - camY) * sc;
+    const gHead = ctx.createRadialGradient(vpx + 40 * sc, vpy, 10 * sc, vpx + 220 * sc, vpy, 300 * sc);
     gHead.addColorStop(0, 'rgba(254, 240, 138, 0.32)');
     gHead.addColorStop(1, 'rgba(254, 240, 138, 0)');
     ctx.fillStyle = gHead;
-    ctx.beginPath(); ctx.moveTo(vpx, vpy - 32); ctx.lineTo(vpx + 380, vpy - 140); ctx.lineTo(vpx + 380, vpy + 140); ctx.lineTo(vpx, vpy + 32); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(vpx, vpy - 32 * sc); ctx.lineTo(vpx + 380 * sc, vpy - 140 * sc); ctx.lineTo(vpx + 380 * sc, vpy + 140 * sc); ctx.lineTo(vpx, vpy + 32 * sc); ctx.closePath(); ctx.fill();
 
     // 地下黑市店鋪霓虹與廣場照明光暈
     if (marketShops.length > 0) {
       marketShops.forEach(sh => {
-        const lx = sh.x - camX, ly = sh.y + 18 - camY;
+        const lx = (sh.x - camX) * sc, ly = (sh.y + 18 - camY) * sc;
         const rgb = sh.id === 'broker' ? '251,191,36' : (sh.id === 'supply' ? '52,211,153' : (sh.id === 'weapon' ? '248,113,113' : (sh.id === 'garage' ? '251,146,60' : '56,189,248')));
-        const gShop = ctx.createRadialGradient(lx, ly, 12, lx, ly, 145);
+        const gShop = ctx.createRadialGradient(lx, ly, 12 * sc, lx, ly, 145 * sc);
         gShop.addColorStop(0, `rgba(${rgb}, 0.34)`);
         gShop.addColorStop(0.55, `rgba(${rgb}, 0.12)`);
         gShop.addColorStop(1, `rgba(${rgb}, 0)`);
         ctx.fillStyle = gShop;
-        ctx.beginPath(); ctx.arc(lx, ly, 145, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(lx, ly, 145 * sc, 0, Math.PI * 2); ctx.fill();
       });
     }
 
     // 玩家戰術手電筒
-    const ppx = player.x - camX, ppy = player.y - camY;
-    const gFlash = ctx.createRadialGradient(ppx, ppy, 8, ppx, ppy, 240);
+    const ppx = (player.x - camX) * sc, ppy = (player.y - camY) * sc;
+    const gFlash = ctx.createRadialGradient(ppx, ppy, 8 * sc, ppx, ppy, 240 * sc);
     gFlash.addColorStop(0, 'rgba(224, 242, 254, 0.28)');
     gFlash.addColorStop(1, 'rgba(224, 242, 254, 0)');
     ctx.fillStyle = gFlash;
-    ctx.beginPath(); ctx.moveTo(ppx, ppy); ctx.arc(ppx, ppy, 240, player.angle - 0.42, player.angle + 0.42); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(ppx, ppy); ctx.arc(ppx, ppy, 240 * sc, player.angle - 0.42, player.angle + 0.42); ctx.closePath(); ctx.fill();
     ctx.restore();
   }
   if (dn.tint !== 'rgba(0,0,0,0)') {
@@ -9497,8 +9513,8 @@ function render() {
     mp.remotePlayers.forEach(rp => {
       if ((rp.rd && rp.rd !== round) || (rp.ln && rp.ln !== currentLane.id)) return;
       if (rp.hp !== undefined && rp.hp <= 0) return;
-      const rx = (rp.rx !== undefined ? rp.rx : rp.x) - camX;
-      const ry = (rp.ry !== undefined ? rp.ry : rp.y) - camY;
+      const rx = ((rp.rx !== undefined ? rp.rx : rp.x) - camX) * sc;
+      const ry = ((rp.ry !== undefined ? rp.ry : rp.y) - camY) * sc;
       if (rx >= 16 && rx <= W - 16 && ry >= 16 && ry <= H - 16) return;
       const ang = Math.atan2(ry - H / 2, rx - W / 2);
       const ix = clamp(rx, 26, W - 26);
