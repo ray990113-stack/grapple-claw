@@ -1109,11 +1109,13 @@ const EQUIPMENTS = [
   { id: 'rocket',      name: '火箭筒', cat: '槍枝', cd: 1.65, magSize: 1,  reloadTime: 2.2, auto: false, price: 135, shopOnly: true, desc: '發射高爆火箭彈，命中或達極限距離造成大範圍毀滅爆破' },
   { id: 'shield',      name: '防爆盾', cat: '護具', cd: 0.75, price: 50, desc: '未點擊自動格擋，點擊推擊擊退' },
   { id: 'heavyshield', name: '重盾',   cat: '護具', cd: 1.15, price: 80, shopOnly: true, desc: '持盾移速大幅降低，超大防禦角度與減傷、重擊擊飛' },
-  { id: 'medkit',      name: '醫療包', cat: '輔具', cd: 2.20, price: 45, desc: '點擊立即回復自身 25 HP' },
+  { id: 'medkit',      name: '醫療包', cat: '輔具', cd: 2.20, price: 45, desc: '點擊立即回復自身與附近隊友 25 HP' },
   { id: 'drone',       name: '輔助無人機', cat: '輔具', cd: 1.20, price: 110, shopOnly: true, desc: '裝備於裝備格即自動召喚跟隨，可自動幫忙多撿並搬運 1 具異蟲屍體回車廂' },
   { id: 'dagger',      name: '匕首',   cat: '短兵', cd: 0.24, price: 35, desc: '極高速近戰弧形斬擊' },
   { id: 'fireaxe',     name: '消防斧', cat: '短兵', cd: 0.42, price: 55, shopOnly: true, desc: '中短距沉重揮砍，攻速快且具擊退力' },
   { id: 'knuckles',    name: '指虎',   cat: '短兵', cd: 0.16, price: 45, shopOnly: true, desc: '超高速貼身雙拳連擊，附帶輕微擊退效果' },
+  { id: 'chainsaw',    name: '電鋸',   cat: '短兵', cd: 0.09, auto: true, price: 95, shopOnly: true, desc: '長按持續發動高速鋸鏈，前方觸碰造成高頻連續切割傷害' },
+  { id: 'katana',      name: '武士刀', cat: '短兵', cd: 0.72, price: 115, shopOnly: true, desc: '居合拔刀瞬步斬擊：向前方突進並留下銀白月牙刀氣，貫穿斬斷路徑上所有異蟲' },
   { id: 'spear',       name: '長槍',   cat: '長兵', cd: 1.05, price: 55, desc: '長距離直線貫穿突刺（冷卻較長）' },
   { id: 'poleaxe',     name: '長柄斧', cat: '長兵', cd: 1.38, price: 85, shopOnly: true, desc: '大範圍重型橫掃揮砍，高傷擊退（長冷卻）' },
   { id: 'hammer',      name: '重槌',   cat: '長兵', cd: 1.55, price: 95, shopOnly: true, desc: '沉重雙手戰槌重擊，大範圍高傷害並震暈擊飛周圍異蟲' }
@@ -1279,12 +1281,18 @@ initSetupUI();
 // ================= 遊戲核心狀態 =================
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
-let W = canvas.width = window.innerWidth;
-let H = canvas.height = window.innerHeight;
-window.addEventListener('resize', () => {
-  W = canvas.width = window.innerWidth;
-  H = canvas.height = window.innerHeight;
-});
+let W = window.innerWidth;
+let H = window.innerHeight;
+let DPR = Math.min(window.devicePixelRatio || 1, 2.5);
+function resizeCanvasHiDPI() {
+  W = window.innerWidth;
+  H = window.innerHeight;
+  DPR = Math.min(window.devicePixelRatio || 1, 2.5);
+  canvas.width = Math.round(W * DPR);
+  canvas.height = Math.round(H * DPR);
+}
+resizeCanvasHiDPI();
+window.addEventListener('resize', resizeCanvasHiDPI);
 
 const WORLD = { w: 7500, h: 2000 };
 const BAG_COLS = 5, BAG_ROWS = 4;   // 背包 5×4 = 20 格
@@ -1294,6 +1302,18 @@ const TRAILER_W = 156;
 const CAR_GAP = 14;
 const MAX_CARS = Infinity; // 車廂數量無上限
 const MAX_FACILITIES_PER_CAR = 2;
+const CAR_SIZE_WIDTHS = [156, 190, 224, 256];
+const CAR_SIZE_MAX_FACS = [2, 3, 3, 4];
+function getCarMaxFacilities(car) {
+  if (!car || car.isMain) return 2;
+  return CAR_SIZE_MAX_FACS[clamp(car.sizeLv || 0, 0, 3)];
+}
+function getCarExtentLeft(v) {
+  if (!v || !v.cars) return 128;
+  let ext = v.w / 2;
+  for (let i = 1; i < v.cars.length; i++) ext += (v.cars[i].w || TRAILER_W) + CAR_GAP;
+  return ext;
+}
 let activeStorageKey = 'storage:0:1';
 
 let state = 'menu'; // menu, setup, playing, paused, lane, shop, bag, refinery, freezer, chemlab, traveling, gameover
@@ -1343,6 +1363,12 @@ let activeChemlabFac = null;
 let slaves = [];
 let nextSlaveId = 1;
 let activeSlave = null;
+let totalKills = 0;
+let alertLevel = 0;
+let nextAlertKills = 100;
+let nests = [];
+let nextNestId = 1;
+let nestCheckAccum = 0;
 let regionElapsed = 0;
 let spawnTierAnnounced = 0;
 let thrown = [];
@@ -1455,7 +1481,7 @@ function getInvItemMeta(invItem) {
     const eqId = type.slice(3);
     const eq = EQUIPMENTS.find(e => e.id === eqId);
     const sz = getEquipGridSize(eqId);
-    const icons = { pistol: '🔫', smg: '🔫', rifle: '🔫', sniper: '🎯', rocket: '🚀', shield: '🛡', heavyshield: '🛡', medkit: '🩹', drone: '🛸', dagger: '🗡', fireaxe: '🪓', knuckles: '🥊', spear: '🔱', poleaxe: '🪓', hammer: '🔨' };
+    const icons = { pistol: '🔫', smg: '🔫', rifle: '🔫', sniper: '🎯', rocket: '🚀', shield: '🛡', heavyshield: '🛡', medkit: '🩹', drone: '🛸', dagger: '🗡', fireaxe: '🪓', knuckles: '🥊', chainsaw: '🪚', katana: '⚔', spear: '🔱', poleaxe: '🪓', hammer: '🔨' };
     const ammoTxt = (invItem && invItem.eqData && eq && eq.magSize) ? `（彈藥 ${invItem.eqData.ammo}/${eq.magSize}）` : '';
     return {
       kind: 'equipment',
@@ -1621,9 +1647,12 @@ function getAllFacilityRects(v) {
         if (fac.slot === 0) { fx = v.x - 74; fy = v.y - 26; fw = 48; fh = 32; }
         else                { fx = v.x - 16; fy = v.y - 26; fw = 56; fh = 32; }
       } else {
-        fx = fac.slot === 0 ? r.x - 36 : r.x + 36;
+        const maxS = getCarMaxFacilities(r.car);
+        const usableW = r.w - 22;
+        const step = usableW / maxS;
+        fx = r.left + 11 + step * (fac.slot + 0.5);
         fy = r.y - 26;
-        fw = 54;
+        fw = Math.min(54, Math.floor(step - 6));
         fh = 32;
       }
       out.push({
@@ -1944,9 +1973,15 @@ function startGame() {
   };
   slaves = [];
   nextSlaveId = 1;
+  totalKills = 0;
+  alertLevel = 0;
+  nextAlertKills = 100;
+  nests = [];
+  nextNestId = 1;
 
   round = 1;
-  commission = 40;
+  if (!mp.active || mp.lastComm === undefined) commission = 40;
+  mp.lastComm = commission;
   dmgMult = 1;
   gameTime = 8.0;
   initDustMotes();
@@ -2006,7 +2041,7 @@ function startRoundCore(laneId, laneName) {
     vehicle.y = WORLD.h / 2;
     gasStation = null;
   } else {
-    const leftNeed = vehicle.w / 2 + (vehicle.cars.length - 1) * (TRAILER_W + CAR_GAP);
+    const leftNeed = getCarExtentLeft(vehicle);
     vehicle.x = Math.max(620, leftNeed + 120);
     vehicle.y = WORLD.h / 2;
     gasStation = null;
@@ -2072,6 +2107,7 @@ function startRoundCore(laneId, laneName) {
   }
 
   enemies = [];
+  nests = [];
   bullets = [];
   eBullets = [];
   acidPools = [];
@@ -2495,6 +2531,7 @@ function repairVehicle() {
 
 function executeBugSkill(skillType) {
   const ang = player.angle;
+  const pwr = (player.bugAbility && player.bugAbility.power) || 1.0;
   if (skillType === 'humanoid') {
     // 尖牙：近戰大顎扇形咬合
     const range = 84;
@@ -2505,7 +2542,7 @@ function executeBugSkill(skillType) {
     fxSparks(player.x + Math.cos(ang) * 52, player.y + Math.sin(ang) * 52, ang, 14, '#fca5a5', 1.4, 90, 260);
     enemies.forEach(en => {
       if (dist(player.x, player.y, en.x, en.y) < range + en.r && Math.abs(angleDiff(ang, Math.atan2(en.y - player.y, en.x - player.x))) < 0.95) {
-        damageEnemy(en, 58 * dmgMult);
+        damageEnemy(en, 58 * dmgMult * pwr);
       }
     });
     if (mp.active) mpSend({ type: 'action_event', event: { kind: 'bug_skill', skill: 'humanoid', x: player.x, y: player.y, ang } });
@@ -2533,14 +2570,14 @@ function executeBugSkill(skillType) {
     spawnFloatText(player.x, player.y - 24, '⚡ 異蟲突刺！', '#fb923c');
   } else if (skillType === 'armored') {
     // 堅甲：獲得 +50 額外護盾
-    player.bugShield = Math.min(100, (player.bugShield || 0) + 50);
+    player.bugShield = Math.min(180, (player.bugShield || 0) + Math.round(50 * pwr));
     effects.push({ type: 'ring', x: player.x, y: player.y, r: 44, life: 0.4, maxLife: 0.4, color: '#38bdf8', w: 4, expand: true });
     spawnParticles(player.x, player.y, 14, '#7dd3fc', 35, 130, 2, 4, 0.25, 0.5);
     if (mp.active) mpSend({ type: 'action_event', event: { kind: 'bug_skill', skill: 'armored', x: player.x, y: player.y } });
     spawnFloatText(player.x, player.y - 24, '🛡 堅甲護盾 +50', '#38bdf8');
   } else if (skillType === 'feeder') {
     // 食糧：立即回血 +45 HP 並補充飢渴
-    player.hp = Math.min(player.maxHp, player.hp + 45);
+    player.hp = Math.min(player.maxHp, player.hp + Math.round(45 * pwr));
     player.hunger = Math.min(player.maxHunger, player.hunger + 15);
     player.thirst = Math.min(player.maxThirst, player.thirst + 15);
     effects.push({ type: 'ring', x: player.x, y: player.y, r: 46, life: 0.45, maxLife: 0.45, color: '#4ade80', w: 3.5, expand: true });
@@ -2972,24 +3009,60 @@ function countAvailableCorpsesForBase(baseKey) {
   return cnt;
 }
 
-function consumeOneCorpseForBase(baseKey) {
-  // 優先消耗車廂地板屍體，其次消耗冷藏庫屍體
-  const floorIdx = corpses.findIndex(c => c.inTruck && getCorpseBaseType(c.type) === baseKey);
-  if (floorIdx >= 0) {
-    const rm = corpses.splice(floorIdx, 1)[0];
+function getCorpseTier(type) {
+  if (!type) return 'juvenile';
+  if (type.endsWith('_adult')) return 'adult';
+  if (type.endsWith('_semi')) return 'semi';
+  return 'juvenile';
+}
+
+function countHighTierCorpses(tier) {
+  let cnt = 0;
+  corpses.forEach(c => { if (c.inTruck && getCorpseTier(c.type) === tier) cnt++; });
+  getAllFreezers().forEach(fz => (fz.fac.corpses || []).forEach(c => { if (getCorpseTier(c.type) === tier) cnt++; }));
+  return cnt;
+}
+
+function consumeOneHighTierCorpse(tier) {
+  const fIdx = corpses.findIndex(c => c.inTruck && getCorpseTier(c.type) === tier);
+  if (fIdx >= 0) {
+    const rm = corpses.splice(fIdx, 1)[0];
     if (mp.active && rm.id) mpSend({ type: 'world_op', op: { kind: 'corpse_remove', kid: rm.id } });
-    return true;
+    return rm.type;
   }
   for (const fz of getAllFreezers()) {
     const fList = fz.fac.corpses || [];
-    const idx = fList.findIndex(c => getCorpseBaseType(c.type) === baseKey);
+    const idx = fList.findIndex(c => getCorpseTier(c.type) === tier);
     if (idx >= 0) {
-      fList.splice(idx, 1);
+      const rm = fList.splice(idx, 1)[0];
       if (mp.active) mpSyncVehicleFull();
-      return true;
+      return rm.type;
     }
   }
-  return false;
+  return null;
+}
+
+function consumeOneCorpseForBase(baseKey) {
+  // 優先消耗高階屍體（成體 → 半成體 → 幼體），回傳消耗到的階級字串以便放大改造與煉藥效果
+  const order = ['adult', 'semi', 'juvenile'];
+  for (const wantTier of order) {
+    const floorIdx = corpses.findIndex(c => c.inTruck && getCorpseBaseType(c.type) === baseKey && getCorpseTier(c.type) === wantTier);
+    if (floorIdx >= 0) {
+      const rm = corpses.splice(floorIdx, 1)[0];
+      if (mp.active && rm.id) mpSend({ type: 'world_op', op: { kind: 'corpse_remove', kid: rm.id } });
+      return wantTier;
+    }
+    for (const fz of getAllFreezers()) {
+      const fList = fz.fac.corpses || [];
+      const idx = fList.findIndex(c => getCorpseBaseType(c.type) === baseKey && getCorpseTier(c.type) === wantTier);
+      if (idx >= 0) {
+        fList.splice(idx, 1);
+        if (mp.active) mpSyncVehicleFull();
+        return wantTier;
+      }
+    }
+  }
+  return null;
 }
 
 function renderChemlabUI() {
@@ -3021,12 +3094,16 @@ window.craftBugPotion = function(potKey) {
   const pm = POTION_TYPES[potKey];
   if (!pm) return;
   if (countAvailableCorpsesForBase(potKey) <= 0) { showMsg('車廂與冷藏庫中沒有對應種類的異蟲屍體'); return; }
-  if (!addItemToGrid(player.bagGrid, `pot:${potKey}`)) {
+  if (!findSpotInGrid(player.bagGrid, 1, 1)) {
     showMsg(`隨身背包空間不足，無法放入「${pm.name}」(1×1)`);
     return;
   }
-  consumeOneCorpseForBase(potKey);
-  showMsg(`提煉成功：獲得「${pm.name}」（已放入隨身背包，開啟背包使用後按 [V] 施放）`);
+  const tier = consumeOneCorpseForBase(potKey) || 'juvenile';
+  const bonusCharges = tier === 'adult' ? 8 : (tier === 'semi' ? 5 : pm.charges);
+  const powerMult = tier === 'adult' ? 1.85 : (tier === 'semi' ? 1.35 : 1.0);
+  const tierTxt = tier === 'adult' ? '高純成體版' : (tier === 'semi' ? '濃縮半成體版' : '標準版');
+  addItemToGrid(player.bagGrid, `pot:${potKey}`, { potCharges: bonusCharges, potPower: powerMult, potTier: tier });
+  showMsg(`🧪 提煉成功：獲得「${pm.name}（${tierTxt}・${bonusCharges}次）」！`);
   renderChemlabUI();
   updateHUD();
 };
@@ -3198,6 +3275,7 @@ function fxMakeBolt(x1, y1, x2, y2, seg = 7, jit = 9) {
 const SWING_DEF = {
   dagger:   { dur: 0.20, wind: 0.18, from: -1.05, to: 1.05, r0: 20, r1: 47, col: '226,232,240', glow: '186,230,253', lunge: 5 },
   knuckles: { dur: 0.14, wind: 0.15, from: -0.75, to: 0.85, r0: 14, r1: 36, col: '253,224,71',  glow: '245,158,11',  lunge: 8 },
+  katana:   { dur: 0.24, wind: 0.12, from: -1.45, to: 1.50, r0: 26, r1: 68, col: '224,242,254', glow: '56,189,248',  lunge: 10 },
   fireaxe:  { dur: 0.32, wind: 0.26, from: -1.30, to: 1.35, r0: 30, r1: 62, col: '252,165,165', glow: '239,68,68',   lunge: 3 },
   poleaxe:  { dur: 0.48, wind: 0.26, from: -1.55, to: 1.60, r0: 42, r1: 88, col: '253,230,138', glow: '245,158,11',  lunge: 3 },
   hammer:   { dur: 0.56, wind: 0.30, from: -1.65, to: 1.68, r0: 44, r1: 92, col: '251,146,60',  glow: '239,68,68',   lunge: 5 },
@@ -3415,14 +3493,22 @@ function useEquipment() {
     });
   } else if (eq.id === 'medkit') {
     const healAmt = Math.round(25 * getEqDmgMult(eq));
+    const healRange = Math.round(135 * rngMult);
     player.hp = Math.min(player.maxHp, player.hp + healAmt);
     player.useT = 0.45;
-    if (mp.active) mpSend({ type: 'action_event', event: { kind: 'medkit', x: player.x, y: player.y } });
-    effects.push({ type: 'flash', x: player.x, y: player.y, r: 46, life: 0.3, maxLife: 0.3, color: '52,211,153' });
-    effects.push({ type: 'ring', x: player.x, y: player.y, r: 40, life: 0.5, maxLife: 0.5, color: '#34d399', w: 3, expand: true });
-    effects.push({ type: 'ring', x: player.x, y: player.y, r: 26, life: 0.35, maxLife: 0.35, color: '#a7f3d0', w: 2, expand: true });
-    for (let i = 0; i < 10; i++) {
-      pushParticle({ x: player.x + (Math.random() - 0.5) * 22, y: player.y + (Math.random() - 0.5) * 22, vx: (Math.random() - 0.5) * 24, vy: -26 - Math.random() * 40, r: 3 + Math.random() * 2.5, life: 0.7 + Math.random() * 0.4, color: '#6ee7b7', shape: 'plus' });
+    // 同步治療範圍內的我方奴隸
+    slaves.forEach(s => {
+      if (s.hp > 0 && dist(player.x, player.y, s.x, s.y) <= healRange) {
+        s.hp = Math.min(s.maxHp, s.hp + healAmt);
+        spawnFloatText(s.x, s.y - 20, `+${healAmt} HP`, '#34d399');
+      }
+    });
+    if (mp.active) mpSend({ type: 'action_event', event: { kind: 'medkit', x: player.x, y: player.y, heal: healAmt, r: healRange } });
+    effects.push({ type: 'flash', x: player.x, y: player.y, r: 52, life: 0.32, maxLife: 0.32, color: '52,211,153' });
+    effects.push({ type: 'ring', x: player.x, y: player.y, r: healRange, life: 0.55, maxLife: 0.55, color: '#34d399', w: 3, expand: true });
+    effects.push({ type: 'ring', x: player.x, y: player.y, r: 42, life: 0.38, maxLife: 0.38, color: '#a7f3d0', w: 2, expand: true });
+    for (let i = 0; i < 12; i++) {
+      pushParticle({ x: player.x + (Math.random() - 0.5) * 32, y: player.y + (Math.random() - 0.5) * 32, vx: (Math.random() - 0.5) * 26, vy: -26 - Math.random() * 42, r: 3 + Math.random() * 2.5, life: 0.7 + Math.random() * 0.4, color: '#6ee7b7', shape: 'plus' });
     }
     spawnFloatText(player.x, player.y - 20, `+${healAmt} HP`, '#34d399');
   } else if (eq.id === 'drone') {
@@ -3453,6 +3539,56 @@ function useEquipment() {
         damageEnemy(en, 18 * totalDmgMult);
         const pa = Math.atan2(en.y - player.y, en.x - player.x);
         enemyFx(en, 0.08, Math.cos(pa) * 14, Math.sin(pa) * 14);
+      }
+    });
+  } else if (eq.id === 'chainsaw') {
+    player.chainsawT = 0.14;
+    const reach = 58 * rngMult;
+    const tipX = player.x + Math.cos(ang) * (reach * 0.78);
+    const tipY = player.y + Math.sin(ang) * (reach * 0.78);
+    if (Math.random() < 0.45) pushParticle({ x: player.x + Math.cos(ang) * 18, y: player.y + Math.sin(ang) * 18, vx: (Math.random() - 0.5) * 30, vy: -18 - Math.random() * 20, r: 2.5, grow: 5, life: 0.25, color: '#94a3b8', shape: 'smoke' });
+    let hitAny = false;
+    enemies.forEach(en => {
+      if (!en.dead && dist(player.x, player.y, en.x, en.y) < reach + en.r && Math.abs(angleDiff(ang, Math.atan2(en.y - player.y, en.x - player.x))) < 0.68) {
+        damageEnemy(en, 11 * totalDmgMult);
+        const pa = Math.atan2(en.y - player.y, en.x - player.x);
+        enemyFx(en, 0.06, Math.cos(pa) * 6, Math.sin(pa) * 6);
+        hitAny = true;
+      }
+    });
+    if (hitAny) {
+      addShake(1.4, 0.05);
+      fxSparks(tipX, tipY, ang + Math.PI, 4, '#fb923c', 1.4, 70, 220);
+    }
+    if (mp.active) mpSend({ type: 'action_event', event: { kind: 'swing', eqId: 'chainsaw', dir: hitAny ? 1 : -1, dur: 0.14, x: player.x, y: player.y, ang, rng: rngMult } });
+  } else if (eq.id === 'katana') {
+    // 居合斬：瞬步突進 + 貫穿斬斷路徑所有異蟲 + 銀白月牙刀氣
+    startSwing(eq);
+    const sx = player.x, sy = player.y;
+    const dashDist = 76 * rngMult;
+    player.x = clamp(player.x + Math.cos(ang) * dashDist, player.r, WORLD.w - player.r);
+    player.y = clamp(player.y + Math.sin(ang) * dashDist, player.r, WORLD.h - player.r);
+    resolvePlayerTruckCollision();
+    if (marketShops.length > 0 && !player.inVehicle) marketShops.forEach(sh => pushCircleOutOfRect(player, sh.x, sh.y, sh.w, sh.h));
+    if (villageHouses.length > 0 && !player.inVehicle) resolveEntityVillageCollision(player);
+    player.reviveInvuln = Math.max(player.reviveInvuln || 0, 0.15);
+    addShake(3.2, 0.09);
+    effects.push({ type: 'thrust', x1: sx, y1: sy, x2: player.x + Math.cos(ang) * 32, y2: player.y + Math.sin(ang) * 32, life: 0.22, maxLife: 0.22 });
+    effects.push({ type: 'crescent', x: player.x, y: player.y, ang, r: 64 * rngMult, spread: 1.8, life: 0.26, maxLife: 0.26, color: '224,242,254', w: 9 });
+    fxSparks(player.x + Math.cos(ang) * 26, player.y + Math.sin(ang) * 26, ang, 12, '#e0f2fe', 1.6, 90, 280);
+    const sdx = player.x - sx, sdy = player.y - sy;
+    const slen2 = sdx * sdx + sdy * sdy;
+    enemies.forEach(en => {
+      if (en.dead) return;
+      let cx = player.x, cy = player.y;
+      if (slen2 > 1) {
+        const t = clamp(((en.x - sx) * sdx + (en.y - sy) * sdy) / slen2, 0, 1);
+        cx = sx + sdx * t; cy = sy + sdy * t;
+      }
+      if (dist(cx, cy, en.x, en.y) < 34 * rngMult + en.r || (dist(player.x, player.y, en.x, en.y) < 62 * rngMult + en.r && Math.abs(angleDiff(ang, Math.atan2(en.y - player.y, en.x - player.x))) < 1.15)) {
+        damageEnemy(en, 56 * totalDmgMult);
+        const pa = Math.atan2(en.y - sy, en.x - sx);
+        enemyFx(en, 0.15, Math.cos(pa) * 22, Math.sin(pa) * 22);
       }
     });
   } else if (eq.id === 'fireaxe') {
@@ -3567,12 +3703,18 @@ function useItem() {
 // ================= 異蟲生成與傷害 =================
 function createEnemyEntity(type, x, y, stageArg = 'juvenile', aggro = false) {
   const stage = stageArg === true ? 'semi' : (stageArg === false ? 'juvenile' : (stageArg || 'juvenile'));
+  const isQueen = stage === 'queen';
   const isSemi = stage === 'semi';
-  const isAdult = stage === 'adult';
+  const isAdult = stage === 'adult' || isQueen;
   const scale = 1 + (round - 1) * 0.14;
   const base = {
     id: nextEnemyId++,
     type, stage,
+    isQueen,
+    queenLevel: isQueen ? 1 : 0,
+    queenSurviveT: 0,
+    queenSummonCd: isQueen ? 12.0 : 0,
+    flankSide: Math.random() < 0.5 ? -1 : 1,
     eaten: 0,
     eatNeed: isAdult ? 15 : 10,
     growthLv: 0,
@@ -3580,6 +3722,26 @@ function createEnemyEntity(type, x, y, stageArg = 'juvenile', aggro = false) {
     angle: Math.random() * 6.28, wanderAng: Math.random() * 6.28,
     wanderT: 1.5 + Math.random() * 0.5, legPhase: Math.random() * 10
   };
+  if (isQueen) {
+    const qBase = createEnemyEntity(type, x, y, 'adult', true);
+    const tName = ({ humanoid:'尖牙', upper:'毒酸', lower:'衝刺', cluster:'托育', armored:'堅甲', feeder:'食糧' })[type] || '異蟲';
+    return {
+      ...qBase,
+      ...base,
+      name: `👑 ${tName}女王`,
+      r: Math.round(qBase.r * 1.45),
+      hp: Math.round(qBase.maxHp * 3.4),
+      maxHp: Math.round(qBase.maxHp * 3.4),
+      armor: qBase.maxArmor ? Math.round(qBase.maxArmor * 2.5) : 0,
+      maxArmor: qBase.maxArmor ? Math.round(qBase.maxArmor * 2.5) : 0,
+      dmg: Math.round((qBase.dmg || 25) * 1.5),
+      speed: Math.round(qBase.speed * 1.05),
+      atkRange: (qBase.atkRange || 14) + 12,
+      passive: type === 'feeder',
+      bitesLeft: type === 'feeder' ? 16 : undefined,
+      maxBites: type === 'feeder' ? 16 : undefined
+    };
+  }
   if (type === 'humanoid') {
     if (isAdult) return { ...base, name: '異蟲-尖牙-成體', r: 18.5, hp: 245 * scale, maxHp: 245 * scale, speed: 130, dmg: 40, atkRange: 30 };
     if (isSemi)  return { ...base, name: '異蟲-尖牙-半成體', r: 14, hp: 108 * scale, maxHp: 108 * scale, speed: 118, dmg: 22, atkRange: 20 };
@@ -3606,6 +3768,15 @@ function createEnemyEntity(type, x, y, stageArg = 'juvenile', aggro = false) {
     return { ...base, name: '異蟲-食糧-幼體', r: 12, hp: 42 * scale, maxHp: 42 * scale, speed: 44, dmg: 0, passive: true, bitesLeft: 1, maxBites: 1 };
   }
   return { ...base, type: 'mini', name: '異蟲-幼蟲', r: 7, hp: 22, maxHp: 22, speed: 136, dmg: 8, atkRange: 5 };
+}
+
+function getEnemyStageRank(en) {
+  if (!en) return 0;
+  if (en.type === 'mini') return 0;
+  if (en.stage === 'queen') return 6 + (en.queenLevel || 1);
+  if (en.stage === 'adult') return 3 + (en.growthLv || 0);
+  if (en.stage === 'semi') return 2;
+  return 1;
 }
 
 function evolveEnemy(en) {
@@ -3644,7 +3815,8 @@ function pickRandomEnemyType() {
 
 function getSpawnTierInfo(elapsedSec) {
   let tier = 0;
-  let nextStep = 180; // 首次升級 3 分鐘，之後每次升級所需時間間隔翻倍（+6m -> 9m、+12m -> 21m、+24m -> 45m...）
+  // 警戒等級越高，進入區域後越快遇到半成體（每級縮短 35 秒，最低 30 秒）
+  let nextStep = Math.max(30, 180 - alertLevel * 35);
   let acc = 0;
   while (elapsedSec >= acc + nextStep) {
     acc += nextStep;
@@ -3664,11 +3836,16 @@ function spawnEnemy() {
   else if (side === 2) { x = clamp(px - spanX - Math.random() * 240, 40, WORLD.w - 40); y = 80 + Math.random() * (WORLD.h - 160); }
   else { x = clamp(px + spanX + Math.random() * 240, 40, WORLD.w - 40); y = 80 + Math.random() * (WORLD.h - 160); }
 
-  // 駐留滿 3 分鐘改為編隊生成（半成體×1 + 幼體×2）；之後每次升級間隔與各成長階段個體數皆翻倍
+  // 警戒等級 >= 3 時直接提高生成成體的概率；駐留達標則升級編隊
   const { tier } = getSpawnTierInfo(regionElapsed);
+  const alertAdultChance = alertLevel >= 3 ? Math.min(0.45, 0.14 + (alertLevel - 3) * 0.08) : 0;
   if (tier <= 0) {
-    enemies.push(createEnemyEntity(pickRandomEnemyType(), x, y, false, false));
+    const st = (alertAdultChance > 0 && Math.random() < alertAdultChance) ? 'adult' : 'juvenile';
+    enemies.push(createEnemyEntity(pickRandomEnemyType(), x, y, st, false));
   } else {
+    if (alertAdultChance > 0 && tier < 2 && Math.random() < alertAdultChance) {
+      enemies.push(createEnemyEntity(pickRandomEnemyType(), x, y, 'adult', false));
+    }
     const mult = Math.pow(2, Math.min(tier - 1, 5));
     const semiCount = 1 * mult;
     const juvCount = 2 * mult;
@@ -3733,11 +3910,21 @@ function damageEnemy(en, amount, srcId) {
 
   if (en.hp <= 0 && !en.dead) {
     en.dead = true;
+    // 累計本局擊殺數：首次 100 隻提高警戒等級，之後每次需求遞增 (+50)
+    totalKills++;
+    if (totalKills >= nextAlertKills) {
+      alertLevel++;
+      nextAlertKills += 100 + alertLevel * 50;
+      addShake(5.5, 0.25);
+      showMsg(`🚨 警戒等級提升至 Lv.${alertLevel}！下次進區更快遭遇半成體${alertLevel >= 3 ? '，且成體生成機率大幅提高！' : '！'}`);
+    }
+    const isQueen = en.stage === 'queen' || Boolean(en.isQueen);
     const isSemi = en.stage === 'semi';
-    const isAdult = en.stage === 'adult';
-    const reward = isAdult ? (en.type === 'cluster' ? 56 : 34) : (isSemi ? (en.type === 'cluster' ? 28 : 16) : (en.type === 'cluster' ? 15 : 8));
+    const isAdult = en.stage === 'adult' || isQueen;
+    const reward = isQueen ? (120 + (en.queenLevel || 1) * 30) : (isAdult ? (en.type === 'cluster' ? 56 : 34) : (isSemi ? (en.type === 'cluster' ? 28 : 16) : (en.type === 'cluster' ? 15 : 8)));
     const killer = srcId || (mp.active ? mp.myId : null);
-    if (!mp.active || killer === mp.myId) commission += reward;
+    commission += reward;
+    if (isQueen) showMsg(`👑 擊殺【${en.name}】！獲得高額賞金 +${reward} 傭金！`);
     const corpseKey = (isAdult && CORPSE_TYPES[`${en.type}_adult`])
       ? `${en.type}_adult`
       : ((isSemi && CORPSE_TYPES[`${en.type}_semi`]) ? `${en.type}_semi` : en.type);
@@ -3924,6 +4111,8 @@ function loop(now) {
 }
 
 function renderMenuBackdrop() {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.imageSmoothingEnabled = true;
   const t = worldTick;
   // 黃昏廢土荒原背景
   const bg = ctx.createLinearGradient(0, 0, 0, H);
@@ -4071,6 +4260,7 @@ function update(dt) {
   if (player.useT > 0) player.useT -= dt;
   if (player.blockT > 0) player.blockT -= dt;
   if (player.throwT > 0) player.throwT -= dt;
+  if (player.chainsawT > 0) player.chainsawT = Math.max(0, player.chainsawT - dt);
 
   player.eqs.forEach(eq => {
     if (eq.curCd > 0) eq.curCd = Math.max(0, eq.curCd - dt);
@@ -4139,7 +4329,7 @@ function update(dt) {
     }
 
     const oldVx = vehicle.x, oldVy = vehicle.y;
-    const leftExtent = vehicle.w / 2 + (vehicle.cars.length - 1) * (TRAILER_W + CAR_GAP);
+    const leftExtent = getCarExtentLeft(vehicle);
     const minX = leftExtent + 24;
     const maxX = WORLD.w - vehicle.w / 2 - 20;
 
@@ -4397,6 +4587,24 @@ function update(dt) {
         }
       }
     }
+    if (!removeBullet && nests.length > 0) {
+      for (const n of nests) {
+        if (n.hp > 0 && dist(b.x, b.y, n.x, n.y) < n.r + 6) {
+          if (b.explosive) fxRocketExplode(b.x, b.y, b.dmg, b.splashR || 125, Boolean(b.remote));
+          if (!b.remote) {
+            n.hp -= b.dmg;
+            spawnFloatText(n.x, n.y - n.r, `${Math.round(b.dmg)}`, '#f0abfc');
+            if (n.hp <= 0) {
+              spawnParticles(n.x, n.y, 26, '#c084fc', 40, 180, 2, 5, 0.3, 0.7);
+              showMsg('💥 已摧毀異蟲巢穴！');
+              commission += 45;
+            }
+          }
+          removeBullet = true;
+          break;
+        }
+      }
+    }
     if (!removeBullet && b.life <= 0 && b.explosive) {
       fxRocketExplode(b.x, b.y, b.dmg, b.splashR || 125, Boolean(b.remote));
       removeBullet = true;
@@ -4504,6 +4712,33 @@ function update(dt) {
     }
     if (en.stun > 0) { en.stun -= dt; continue; }
     if (en.atkCd > 0) en.atkCd -= dt;
+    // 女王存活每 30 秒等級提高 + 定期召喚同種成體！
+    if (en.isQueen) {
+      en.queenSurviveT = (en.queenSurviveT || 0) + dt;
+      if (en.queenSurviveT >= 30) {
+        en.queenSurviveT -= 30;
+        en.queenLevel = (en.queenLevel || 1) + 1;
+        en.growthLv = (en.growthLv || 0) + 1;
+        const addHp = Math.round(en.maxHp * 0.25);
+        en.maxHp += addHp;
+        en.hp = Math.min(en.maxHp, en.hp + addHp);
+        en.dmg = Math.round((en.dmg || 30) * 1.18);
+        en.r += 2.2;
+        effects.push({ type: 'ring', x: en.x, y: en.y, r: en.r + 36, life: 0.6, maxLife: 0.6, color: '#facc15', w: 5, expand: true });
+        spawnFloatText(en.x, en.y - en.r - 20, `👑 女王進化 Lv.${en.queenLevel}！`, '#fde047');
+        showMsg(`👑 ${en.name} 生存滿 30 秒，等級提升至 Lv.${en.queenLevel}！`);
+      }
+      en.queenSummonCd = (en.queenSummonCd || 14) - dt;
+      if (en.queenSummonCd <= 0 && enemies.length < 130) {
+        en.queenSummonCd = 15.0;
+        const sa = Math.random() * Math.PI * 2;
+        const sx = clamp(en.x + Math.cos(sa) * (en.r + 28), 30, WORLD.w - 30);
+        const sy = clamp(en.y + Math.sin(sa) * (en.r + 28), 30, WORLD.h - 30);
+        enemies.push(createEnemyEntity(en.type, sx, sy, 'adult', true));
+        spawnParticles(sx, sy, 18, '#f0abfc', 35, 160, 2, 4.5, 0.25, 0.55);
+        spawnFloatText(en.x, en.y - en.r - 12, '👑 召喚成體！', '#f0abfc');
+      }
+    }
     // 托育成體存活期間可吐出幼體（最多 3 隻）
     if (en.type === 'cluster' && en.stage === 'adult' && (en.spitCount || 0) < 3 && en.aggro) {
       en.spitCd = (en.spitCd || 5.5) - dt;
@@ -4590,6 +4825,34 @@ function update(dt) {
       }
     }
 
+    // 若場上有同種類巢穴，非女王成體會不斷進入巢穴（滿 10 隻爆裂生成女王！）
+    if (en.stage === 'adult' && !en.isQueen && nests.length > 0) {
+      let bestN = null, bestND = 680;
+      for (const n of nests) {
+        if (n.type !== en.type || n.hp <= 0) continue;
+        const nd = dist(en.x, en.y, n.x, n.y);
+        if (nd < bestND) { bestND = nd; bestN = n; }
+      }
+      if (bestN) {
+        const na = Math.atan2(bestN.y - en.y, bestN.x - en.x);
+        en.angle = na;
+        if (bestND > bestN.r + en.r + 6) {
+          en.x = clamp(en.x + Math.cos(na) * en.speed * slow * dt, 30, WORLD.w - 30);
+          en.y = clamp(en.y + Math.sin(na) * en.speed * slow * dt, 30, WORLD.h - 30);
+          en.legPhase += dt * 15;
+          carRects.forEach(r => { if (!r.car.destroyed) pushCircleOutOfRect(en, r.x, r.y, r.w, r.h); });
+        } else {
+          en.dead = true;
+          bestN.absorbed = (bestN.absorbed || 0) + 1;
+          bestN.hp = Math.min(bestN.maxHp, bestN.hp + 45);
+          spawnParticles(bestN.x, bestN.y, 14, '#c084fc', 30, 120, 2, 4, 0.25, 0.5);
+          spawnFloatText(bestN.x, bestN.y - bestN.r - 10, `成體入巢 (${bestN.absorbed}/10)`, '#e879f9');
+          if (bestN.absorbed >= 10) hatchQueenFromNest(bestN);
+        }
+        continue;
+      }
+    }
+
     // 場上有地面屍體時敵人會前往吞噬；吃夠 10 具即可長大（成體後繼續巨化需更多屍體）
     if ((!en.dashT || en.dashT <= 0) && (!en.telegraph || en.telegraph <= 0) && (!en.charge || en.charge <= 0) && corpses.length > 0) {
       let bestC = null, bestCIdx = -1, bestCD = 340;
@@ -4626,8 +4889,65 @@ function update(dt) {
     const pCarRect = tp.inVehicle ? getCarAtPoint(tp.x, tp.y) : null;
     const hiddenInIntactCar = Boolean(pCarRect && !pCarRect.car.destroyed);
     const blockedByWall = hiddenInIntactCar || isLineBlockedByWall(en.x, en.y, tp.x, tp.y);
+    const wasAggro = en.aggro;
     if (dPlayer < 320 && !blockedByWall) en.aggro = true;
     else if (dPlayer > 680) en.aggro = false;
+
+    // 大隻異蟲（半成體／成體）偵測到玩家時，有 35% 機率轉而攻擊「等級不低於自身」的異蟲並將其吞噬！
+    if (!wasAggro && en.aggro && getEnemyStageRank(en) >= 2 && !en.cannibalTarget && Math.random() < 0.35) {
+      const myRank = getEnemyStageRank(en);
+      let prey = null, preyD = 380;
+      for (const other of enemies) {
+        if (other === en || other.dead || other.type === 'feeder') continue;
+        if (getEnemyStageRank(other) >= myRank) {
+          const od = dist(en.x, en.y, other.x, other.y);
+          if (od < preyD) { preyD = od; prey = other; }
+        }
+      }
+      if (prey) {
+        en.cannibalTarget = prey;
+        spawnFloatText(en.x, en.y - en.r - 14, '⚔ 獵食強敵！', '#f97316');
+      }
+    }
+
+    if (en.cannibalTarget) {
+      const ct = en.cannibalTarget;
+      if (ct.dead || !enemies.includes(ct) || dist(en.x, en.y, ct.x, ct.y) > 540) {
+        en.cannibalTarget = null;
+      } else {
+        const cAng = Math.atan2(ct.y - en.y, ct.x - en.x);
+        const cDist = dist(en.x, en.y, ct.x, ct.y);
+        en.angle = cAng;
+        if (cDist > en.r + ct.r + 12) {
+          en.x = clamp(en.x + Math.cos(cAng) * en.speed * slow * dt, 30, WORLD.w - 30);
+          en.y = clamp(en.y + Math.sin(cAng) * en.speed * slow * dt, 30, WORLD.h - 30);
+          en.legPhase += dt * 16;
+          carRects.forEach(r => { if (!r.car.destroyed) pushCircleOutOfRect(en, r.x, r.y, r.w, r.h); });
+        } else if (en.atkCd <= 0) {
+          const biteDmg = Math.max(18, (en.dmg || 20) * 1.25);
+          en.atkCd = 0.85;
+          effects.push({ type: 'arc', x: en.x, y: en.y, ang: cAng, r: en.r + 16, spread: 1.3, life: 0.2, maxLife: 0.2, color: '#fb923c', w: 4 });
+          damageEnemy(ct, biteDmg);
+          if (ct.dead) {
+            // 擊殺目標後直接將其吞噬（同時移除剛掉落的屍體）
+            for (let ci = corpses.length - 1; ci >= 0; ci--) {
+              if (!corpses[ci].inTruck && dist(corpses[ci].x, corpses[ci].y, ct.x, ct.y) < 18) {
+                const rm = corpses.splice(ci, 1)[0];
+                if (mp.active && rm.id) mpSend({ type: 'world_op', op: { kind: 'corpse_remove', kid: rm.id } });
+                break;
+              }
+            }
+            en.cannibalTarget = null;
+            en.eaten = (en.eaten || 0) + 2;
+            en.hp = Math.min(en.maxHp, en.hp + Math.round(en.maxHp * 0.25));
+            spawnParticles(ct.x, ct.y, 18, '#f97316', 30, 150, 2, 4.5, 0.25, 0.55);
+            spawnFloatText(en.x, en.y - en.r - 12, `吞噬強敵 (${en.eaten}/${en.eatNeed || 10})`, '#fb923c');
+            if (en.eaten >= (en.eatNeed || 10)) evolveEnemy(en);
+          }
+        }
+        continue;
+      }
+    }
 
     // 若有已損毀的車廂且裡面有物資，附近異蟲也會主動鑽入破壞；否則依玩家位置決定目標
     const breachedCar = carRects.find(r => r.car.destroyed && dist(en.x, en.y, r.x, r.y) < 360);
@@ -4751,9 +5071,39 @@ function update(dt) {
       if (dTarget < 220) continue;
     }
 
+    // 簡單智力戰鬥判斷：繞過地面陷阱與投擲爆裂物、近戰側翼包夾防爆盾、遠程過近拉打後撤
+    let moveX = Math.cos(angToTarget), moveY = Math.sin(angToTarget);
+    if (en.type === 'upper' && dTarget < 165) {
+      moveX = -Math.cos(angToTarget) + Math.cos(angToTarget + Math.PI / 2) * 0.45 * (en.flankSide || 1);
+      moveY = -Math.sin(angToTarget) + Math.sin(angToTarget + Math.PI / 2) * 0.45 * (en.flankSide || 1);
+    } else if (target === player && dTarget > 48 && dTarget < 240 && en.type !== 'cluster') {
+      const pEq = player.eqs && player.eqs[player.eqIdx];
+      const facingMe = Math.abs(angleDiff(player.angle, Math.atan2(en.y - player.y, en.x - player.x))) < 0.75;
+      const flankW = (facingMe && pEq && (pEq.id === 'shield' || pEq.id === 'heavyshield')) ? 0.85 : 0.28;
+      moveX += Math.cos(angToTarget + Math.PI / 2) * flankW * (en.flankSide || 1);
+      moveY += Math.sin(angToTarget + Math.PI / 2) * flankW * (en.flankSide || 1);
+    }
+    // 閃避即將落地的手榴彈／電擊彈與鐵荊棘
+    for (const th of thrown) {
+      if (th.kind === 'grenade' || th.kind === 'shock') {
+        const td = dist(en.x, en.y, th.tx, th.ty);
+        if (td < 115 && td > 1) {
+          moveX += ((en.x - th.tx) / td) * 1.6;
+          moveY += ((en.y - th.ty) / td) * 1.6;
+        }
+      }
+    }
+    for (const tr of traps) {
+      const td = dist(en.x, en.y, tr.x, tr.y);
+      if (td < tr.r + en.r + 36 && td > 1) {
+        moveX += ((en.x - tr.x) / td) * 1.25;
+        moveY += ((en.y - tr.y) / td) * 1.25;
+      }
+    }
+    const mLen = Math.hypot(moveX, moveY) || 1;
     // 移動（並受廢棄房屋牆體阻擋）
-    en.x += Math.cos(angToTarget) * en.speed * slow * dt;
-    en.y += Math.sin(angToTarget) * en.speed * slow * dt;
+    en.x += (moveX / mLen) * en.speed * slow * dt;
+    en.y += (moveY / mLen) * en.speed * slow * dt;
     en.legPhase += dt * 15;
     if (villageHouses.length > 0) resolveEntityVillageCollision(en);
 
@@ -4852,6 +5202,7 @@ function update(dt) {
     if (f.life <= 0) floatTexts.splice(i, 1);
   }
 
+  updateNests(dt);
   updateHelperDrone(dt);
   updateSlaves(dt);
   mpNetUpdate(dt);
@@ -5020,6 +5371,8 @@ function lerpHexColor(c1, c2, t) {
 }
 
 function renderTravel() {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.imageSmoothingEnabled = true;
   const thFrom = REGION_THEMES[travelAnim.fromId] || REGION_THEMES.init;
   const thTo = REGION_THEMES[travelAnim.laneId] || REGION_THEMES.init;
   const p = Math.min(1, travelAnim.t / travelAnim.dur);
@@ -5116,7 +5469,7 @@ function renderShopContent() {
   if (!activeShop) return;
   const cabinCorpses = getCabinCorpses();
   document.getElementById('shop-stats').innerHTML =
-    `個人傭金：<b style="color:#38bdf8;">${commission}</b> ｜ 背包：<b style="color:#e2e8f0;">${getBagUsedCells()}/${getBagTotalCells()}格</b> ｜ 車廂屍體：<b style="color:#a3e635;">${cabinCorpses.length} 具</b>`;
+    `隊伍共用傭金：<b style="color:#38bdf8;">${commission}</b> ｜ 背包：<b style="color:#e2e8f0;">${getBagUsedCells()}/${getBagTotalCells()}格</b> ｜ 車廂屍體：<b style="color:#a3e635;">${cabinCorpses.length} 具</b>`;
 
   const box = document.getElementById('shop-content');
   box.innerHTML = '';
@@ -5295,14 +5648,41 @@ function renderShopContent() {
     c3.className = 'shop-card';
     c3.style.borderColor = 'rgba(56, 189, 248, 0.42)';
     const facLabelMap = { refinery: '煉油機', storage: '倉庫', freezer: '冷藏庫', chemlab: '化學工廠' };
+    // 2.5 升級拖掛車廂大小（最多 3 級，滿級 256px 與主車廂同寬、可裝 4 座設施！）
+    const trailerCars = vehicle.cars.map((car, idx) => ({ car, idx })).filter(x => !x.car.isMain);
+    const cSize = document.createElement('div');
+    cSize.className = 'shop-card';
+    cSize.style.borderColor = 'rgba(250, 204, 21, 0.45)';
+    const sizeRows = trailerCars.length === 0
+      ? '<div style="font-size:11px;color:#64748b;">尚無拖掛車廂，請先加掛新車廂後再擴建尺寸。</div>'
+      : trailerCars.map(({ car, idx }) => {
+          const lv = car.sizeLv || 0;
+          const maxed = lv >= 3;
+          const price = 60 + lv * 35;
+          const nextFac = maxed ? 4 : CAR_SIZE_MAX_FACS[lv + 1];
+          return `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:3px 0;">
+            <span style="font-size:11px;color:#e2e8f0;">• ${car.name}：Lv.${lv}/3（${getCarMaxFacilities(car)} 設施位）</span>
+            <button class="vp-btn sm" ${maxed ? 'disabled' : ''} onclick="garageUpgradeCarSize(${idx})">${maxed ? '已滿級(4位)' : `擴建→Lv.${lv + 1}/${nextFac}位 (${price})`}</button>
+          </div>`;
+        }).join('');
+    cSize.innerHTML = `
+      <div>
+        <div style="font-weight:700;font-size:14px;color:#facc15;">📐 升級車廂大小 <span style="font-size:11px;color:#94a3b8;">(最高 Lv.3 · 4 設施位)</span></div>
+        <div class="sub">擴大拖掛車廂體積（滿級與 1 號主車廂一樣大），每次 +40 最大耐久，滿級可安裝 4 座設施！</div>
+        <div style="margin-top:6px;">${sizeRows}</div>
+      </div>
+    `;
+    box.appendChild(cSize);
+
     const carFacRows = vehicle.cars.map((car, idx) => {
       const used = car.facilities.length;
+      const maxF = getCarMaxFacilities(car);
       const names = used > 0 ? car.facilities.map(f => facLabelMap[f.type] || f.type).join('、') : '空';
-      if (used >= MAX_FACILITIES_PER_CAR) {
-        return `<div style="font-size:11px;color:#94a3b8;padding:4px 0;">• ${car.name}：${used}/${MAX_FACILITIES_PER_CAR} 已滿（${names}）</div>`;
+      if (used >= maxF) {
+        return `<div style="font-size:11px;color:#94a3b8;padding:4px 0;">• ${car.name}：${used}/${maxF} 已滿（${names}）</div>`;
       }
       return `<div style="padding:4px 0;border-top:1px solid rgba(148,163,184,0.12);">
-        <div style="font-size:11px;color:#e2e8f0;margin-bottom:4px;">• ${car.name} (${used}/${MAX_FACILITIES_PER_CAR}：${names})</div>
+        <div style="font-size:11px;color:#e2e8f0;margin-bottom:4px;">• ${car.name} (${used}/${maxF}：${names})</div>
         <div style="display:flex;gap:4px;flex-wrap:wrap;">
           <button class="vp-btn sm go" onclick="garageAddFacility(${idx}, 'storage')">📦倉庫(65)</button>
           <button class="vp-btn sm" style="border-color:#38bdf8;color:#7dd3fc;" onclick="garageAddFacility(${idx}, 'freezer')">❄冷藏庫(75)</button>
@@ -5425,6 +5805,8 @@ function renderShopContent() {
           ${eq.magSize ? `<button class="vp-btn sm" onclick="upgradeWeaponStat(${slotIdx}, 'magLv')">📦 彈匣擴容 (${pMag} 傭金)</button>` : ''}
           ${eq.reloadTime ? `<button class="vp-btn sm" onclick="upgradeWeaponStat(${slotIdx}, 'relLv')">🔄 換彈加速 -12% (${pRel} 傭金)</button>` : ''}
           <button class="vp-btn sm" onclick="upgradeWeaponStat(${slotIdx}, 'rngLv')">📏 攻擊/爆破範圍 +12% (${pRng} 傭金)</button>
+          <button class="vp-btn sm" style="border-color:#a855f7;color:#e9d5ff;" ${countHighTierCorpses('semi') <= 0 ? 'disabled' : ''} onclick="infuseWeaponCorpse(${slotIdx}, 'semi')">🧬 半成體屍體灌注（免費全屬性 +1 · 庫存 ${countHighTierCorpses('semi')}）</button>
+          <button class="vp-btn sm" style="border-color:#f43f5e;color:#fecdd3;" ${countHighTierCorpses('adult') <= 0 ? 'disabled' : ''} onclick="infuseWeaponCorpse(${slotIdx}, 'adult')">🔥 成體屍體超頻（免費全屬性 +2 · 庫存 ${countHighTierCorpses('adult')}）</button>
         </div>
       `;
       box.appendChild(card);
@@ -5455,25 +5837,33 @@ function renderShopContent() {
 
 window.upgradeBodyMod = function(baseKey) {
   if (countAvailableCorpsesForBase(baseKey) <= 0) { showMsg('車廂與冷藏庫中沒有對應種類的異蟲屍體'); return; }
-  consumeOneCorpseForBase(baseKey);
+  const tier = consumeOneCorpseForBase(baseKey) || 'juvenile';
+  const mult = tier === 'adult' ? 4 : (tier === 'semi' ? 2 : 1);
+  const tierLabel = tier === 'adult' ? '成體×4倍' : (tier === 'semi' ? '半成體×2倍' : '幼體');
   if (!player.bodyMods) player.bodyMods = { dmg: 0, spd: 0, aspd: 0, hp: 0, surv: 0 };
   let targetKey = baseKey;
   if (baseKey === 'cluster') {
     const pool = ['humanoid', 'upper', 'lower', 'armored', 'feeder'];
     targetKey = pool[Math.floor(Math.random() * pool.length)];
   }
-  const labels = { humanoid: '攻擊增強 (+12%)', upper: '移速加強 (+12)', lower: '攻速增強 (+10%)', armored: '最大血量 (+20)', feeder: '飢渴上限 (+20)' };
-  if (targetKey === 'humanoid') player.bodyMods.dmg++;
-  else if (targetKey === 'upper') player.bodyMods.spd++;
-  else if (targetKey === 'lower') player.bodyMods.aspd++;
-  else if (targetKey === 'armored') { player.bodyMods.hp++; player.maxHp += 20; player.hp = Math.min(player.maxHp, player.hp + 20); }
+  const labels = {
+    humanoid: `攻擊增強 (+${12 * mult}%)`,
+    upper: `移速加強 (+${12 * mult})`,
+    lower: `攻速增強 (+${10 * mult}%)`,
+    armored: `最大血量 (+${20 * mult})`,
+    feeder: `飢渴上限 (+${20 * mult})`
+  };
+  if (targetKey === 'humanoid') player.bodyMods.dmg += mult;
+  else if (targetKey === 'upper') player.bodyMods.spd += mult;
+  else if (targetKey === 'lower') player.bodyMods.aspd += mult;
+  else if (targetKey === 'armored') { player.bodyMods.hp += mult; player.maxHp += 20 * mult; player.hp = Math.min(player.maxHp, player.hp + 20 * mult); }
   else if (targetKey === 'feeder') {
-    player.bodyMods.surv++;
-    player.maxHunger += 20; player.maxThirst += 20;
-    player.hunger = Math.min(player.maxHunger, player.hunger + 20);
-    player.thirst = Math.min(player.maxThirst, player.thirst + 20);
+    player.bodyMods.surv += mult;
+    player.maxHunger += 20 * mult; player.maxThirst += 20 * mult;
+    player.hunger = Math.min(player.maxHunger, player.hunger + 20 * mult);
+    player.thirst = Math.min(player.maxThirst, player.thirst + 20 * mult);
   }
-  showMsg(baseKey === 'cluster' ? `🧬 托育隨機改造成功：獲得【${labels[targetKey]}】！` : `🧬 肉體改造完成：【${labels[targetKey]}】！`);
+  showMsg(`🧬 消耗【${tierLabel}】改造成功：獲得【${labels[targetKey]}】！`);
   renderShopContent();
   updateHUD();
 };
@@ -5490,6 +5880,23 @@ window.upgradeWeaponStat = function(slotIdx, statKey) {
   eq.mods[statKey] = lv + 1;
   if (statKey === 'magLv' && eq.magSize) eq.ammo = getEqMagSize(eq);
   showMsg(`🔧 「${eq.name}」改造升級成功！`);
+  renderShopContent();
+  updateHUD();
+};
+
+window.infuseWeaponCorpse = function(slotIdx, tier) {
+  const eq = player.eqs[slotIdx];
+  if (!eq) return;
+  if (countHighTierCorpses(tier) <= 0) { showMsg(`車廂與冷藏庫中沒有可用的${tier === 'adult' ? '成體' : '半成體'}異蟲屍體`); return; }
+  consumeOneHighTierCorpse(tier);
+  if (!eq.mods) eq.mods = { dmgLv: 0, cdLv: 0, magLv: 0, relLv: 0, rngLv: 0 };
+  const add = tier === 'adult' ? 2 : 1;
+  eq.mods.dmgLv += add;
+  eq.mods.cdLv += add;
+  eq.mods.rngLv += add;
+  if (eq.magSize) { eq.mods.magLv += add; eq.ammo = getEqMagSize(eq); }
+  if (eq.reloadTime) eq.mods.relLv += add;
+  showMsg(`🔥 消耗 1 具${tier === 'adult' ? '成體' : '半成體'}屍體，將「${eq.name}」全數值免費超頻 +${add} 階！`);
   renderShopContent();
   updateHUD();
 };
@@ -5617,6 +6024,95 @@ function drawOneDrone(dx, dy, carryingType, isRemote) {
   ctx.fillStyle = carryingType ? '#a3e635' : '#38bdf8';
   ctx.beginPath(); ctx.arc(0, 0, 2.2, 0, Math.PI * 2); ctx.fill();
   ctx.restore();
+}
+
+function hatchQueenFromNest(nest) {
+  if (!nest || nest.hatched) return;
+  nest.hatched = true;
+  nest.hp = 0;
+  addShake(9.5, 0.38);
+  effects.push({ type: 'ring', x: nest.x, y: nest.y, r: 160, life: 0.7, maxLife: 0.7, color: '#f43f5e', w: 6, expand: true });
+  effects.push({ type: 'ring', x: nest.x, y: nest.y, r: 110, life: 0.55, maxLife: 0.55, color: '#facc15', w: 4, expand: true });
+  spawnParticles(nest.x, nest.y, 40, '#e879f9', 60, 260, 2.5, 6, 0.35, 0.85);
+  const queen = createEnemyEntity(nest.type, nest.x, nest.y, 'queen', true);
+  enemies.push(queen);
+  showMsg(`👑 巢穴爆裂！【${queen.name}】降臨荒原！（將定期召喚成體且每 30 秒升級！）`);
+}
+
+function updateNests(dt) {
+  if (mpClientMode() || currentLane.id === 'trade') return;
+  // 1. 偵測 3 隻同種類成體互相靠近 → 築巢
+  nestCheckAccum += dt;
+  if (nestCheckAccum >= 0.7 && nests.length < 6) {
+    nestCheckAccum = 0;
+    const byType = {};
+    enemies.forEach(en => {
+      if (!en.dead && en.stage === 'adult' && !en.isQueen) {
+        (byType[en.type] || (byType[en.type] = [])).push(en);
+      }
+    });
+    for (const type of Object.keys(byType)) {
+      const arr = byType[type];
+      if (arr.length < 3) continue;
+      for (let i = 0; i < arr.length; i++) {
+        const a = arr[i];
+        if (a.dead) continue;
+        const group = arr.filter(b => !b.dead && dist(a.x, a.y, b.x, b.y) < 120);
+        if (group.length >= 3) {
+          const founders = group.slice(0, 3);
+          const nx = founders.reduce((s, e) => s + e.x, 0) / 3;
+          const ny = founders.reduce((s, e) => s + e.y, 0) / 3;
+          if (nests.some(n => dist(n.x, n.y, nx, ny) < 180)) continue;
+          founders.forEach(e => { e.dead = true; });
+          const nest = { id: nextNestId++, type, x: nx, y: ny, r: 34, hp: 560, maxHp: 560, absorbed: 3, spawnCd: 7.5 };
+          nests.push(nest);
+          const tName = ({ humanoid:'尖牙', upper:'毒酸', lower:'衝刺', cluster:'托育', armored:'堅甲', feeder:'食糧' })[type] || '異蟲';
+          effects.push({ type: 'ring', x: nx, y: ny, r: 85, life: 0.55, maxLife: 0.55, color: '#c084fc', w: 4, expand: true });
+          showMsg(`⚠ 3 隻【${tName}成體】築起異蟲巢穴！（3/10，滿 10 隻將孵化女王！）`);
+          break;
+        }
+      }
+    }
+  }
+  // 2. 更新現有巢穴：持續孵化半成體、移除已毀巢穴
+  for (let i = nests.length - 1; i >= 0; i--) {
+    const n = nests[i];
+    if (n.hp <= 0 || n.hatched) { nests.splice(i, 1); continue; }
+    n.spawnCd -= dt;
+    if (n.spawnCd <= 0 && enemies.length < 130) {
+      n.spawnCd = 8.5;
+      const sa = Math.random() * Math.PI * 2;
+      const sx = clamp(n.x + Math.cos(sa) * (n.r + 20), 30, WORLD.w - 30);
+      const sy = clamp(n.y + Math.sin(sa) * (n.r + 20), 30, WORLD.h - 30);
+      enemies.push(createEnemyEntity(n.type, sx, sy, 'semi', true));
+      spawnParticles(sx, sy, 12, '#a855f7', 25, 110, 2, 4, 0.25, 0.5);
+    }
+  }
+}
+
+function drawNests() {
+  if (!nests || nests.length === 0) return;
+  const tNames = { humanoid:'尖牙', upper:'毒酸', lower:'衝刺', cluster:'托育', armored:'堅甲', feeder:'食糧' };
+  nests.forEach(n => {
+    const pulse = 1 + Math.sin(worldTick * 4.5 + n.id) * 0.05;
+    ctx.save();
+    ctx.translate(n.x, n.y);
+    const g = ctx.createRadialGradient(0, 0, 6, 0, 0, n.r * 1.45);
+    g.addColorStop(0, 'rgba(168, 85, 247, 0.45)');
+    g.addColorStop(1, 'rgba(88, 28, 135, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(0, 0, n.r * 1.45, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#3b0764'; ctx.strokeStyle = '#e879f9'; ctx.lineWidth = 2.6;
+    ctx.beginPath(); ctx.ellipse(0, 0, n.r * pulse, n.r * 0.86 * pulse, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#1e1b4b';
+    ctx.beginPath(); ctx.ellipse(0, 0, n.r * 0.46, n.r * 0.36, 0, 0, Math.PI * 2); ctx.fill();
+    // 巢穴血條與成體計數 (absorbed/10)
+    ctx.fillStyle = 'rgba(15,23,42,0.9)'; ctx.fillRect(-26, -n.r - 16, 52, 6);
+    ctx.fillStyle = '#e879f9'; ctx.fillRect(-25, -n.r - 15, 50 * Math.max(0, n.hp / n.maxHp), 4);
+    ctx.fillStyle = '#f5d0fe'; ctx.font = '800 10px "JetBrains Mono", "Microsoft JhengHei"'; ctx.textAlign = 'center';
+    ctx.fillText(`🕸 ${tNames[n.type] || ''}巢穴 (${n.absorbed}/10)`, 0, -n.r - 20);
+    ctx.restore();
+  });
 }
 
 function drawHelperDrone() {
@@ -5866,7 +6362,7 @@ function slaveAttackEnemy(s, target) {
     const sd = SWING_DEF[id];
     if (sd) { s.swingDir = -(s.swingDir || 1); s.swing = { id, t: sd.dur, dur: sd.dur, dir: s.swingDir }; }
     const reach = (id === 'hammer' || id === 'poleaxe' || id === 'spear') ? 86 : 56;
-    const dmg = (id === 'hammer' ? 68 : (id === 'poleaxe' ? 54 : (id === 'spear' ? 42 : (id === 'fireaxe' ? 32 : 20)))) * dm;
+    const dmg = (id === 'hammer' ? 68 : (id === 'poleaxe' ? 54 : (id === 'katana' ? 48 : (id === 'spear' ? 42 : (id === 'fireaxe' ? 32 : (id === 'chainsaw' ? 11 : 20)))))) * dm;
     effects.push({ type: 'arc', x: s.x, y: s.y, ang, r: reach * 0.75, spread: 1.2, life: 0.2, maxLife: 0.2, color: '#ddd6fe', w: 4 });
     if (dist(s.x, s.y, target.x, target.y) < reach + target.r) {
       damageEnemy(target, dmg);
@@ -5961,17 +6457,27 @@ function updateSlaves(dt) {
     const isRanged = s.eq && ['pistol', 'smg', 'rifle', 'sniper', 'rocket'].includes(s.eq.id);
 
     if (s.order === 'scavenge') {
-      // 檢屍體：撿地面屍體搬回車廂，並主動避開附近敵人！
+      // 檢屍體：撿地面屍體搬回車廂（優先放進有空位的冷藏庫！），並主動避開附近敵人！
       if (s.carrying) {
-        const homeX = vehicle.x - 36, homeY = vehicle.y + 18;
+        const availFz = getAllFacilityRects(vehicle).find(f => f.fac.type === 'freezer' && (f.fac.corpses || []).length < FREEZER_MAX_CORPSES);
+        const homeX = availFz ? availFz.x : (vehicle.x - 36);
+        const homeY = availFz ? (availFz.y + 20) : (vehicle.y + 18);
         const dHome = dist(s.x, s.y, homeX, homeY);
-        if (dHome < 28) {
-          const nc = { id: `k_${mp.myId || 'L'}_${worldObjSeq++}`, x: homeX + (Math.random() - 0.5) * 20, y: homeY + (Math.random() - 0.5) * 14, rot: Math.random() * 6.28, type: s.carrying.type, inTruck: true };
-          corpses.push(nc);
-          if (mp.active) mpSend({ type: 'world_op', op: { kind: 'corpse_add', corpse: { ...nc, ox: nc.x - vehicle.x, oy: nc.y - vehicle.y } } });
-          s.carrying = null;
-          s.inVehicle = 'rear';
-          spawnFloatText(s.x, s.y - 18, '🪲 已搬回車廂', '#a3e635');
+        if (dHome < 32) {
+          if (availFz && (availFz.fac.corpses || []).length < FREEZER_MAX_CORPSES) {
+            availFz.fac.corpses.push({ type: s.carrying.type });
+            if (mp.active) mpSyncVehicleFull();
+            s.carrying = null;
+            s.inVehicle = 'rear';
+            spawnFloatText(s.x, s.y - 18, `❄ 已存入冷藏庫 (${availFz.fac.corpses.length}/${FREEZER_MAX_CORPSES})`, '#7dd3fc');
+          } else {
+            const nc = { id: `k_${mp.myId || 'L'}_${worldObjSeq++}`, x: homeX + (Math.random() - 0.5) * 20, y: homeY + (Math.random() - 0.5) * 14, rot: Math.random() * 6.28, type: s.carrying.type, inTruck: true };
+            corpses.push(nc);
+            if (mp.active) mpSend({ type: 'world_op', op: { kind: 'corpse_add', corpse: { ...nc, ox: nc.x - vehicle.x, oy: nc.y - vehicle.y } } });
+            s.carrying = null;
+            s.inVehicle = 'rear';
+            spawnFloatText(s.x, s.y - 18, '🪲 已搬回車廂', '#a3e635');
+          }
         } else {
           const a = Math.atan2(homeY - s.y, homeX - s.x);
           vx = Math.cos(a); vy = Math.sin(a);
@@ -6161,6 +6667,7 @@ window.garageAddCar = function() {
     id: newId,
     name: `${newId}號拖掛車廂`,
     isMain: false,
+    sizeLv: 0,
     w: TRAILER_W, h: 116,
     hp: 280, maxHp: 280,
     armorLv: 0,
@@ -6174,10 +6681,29 @@ window.garageAddCar = function() {
   updateHUD();
 };
 
+window.garageUpgradeCarSize = function(carIdx) {
+  const car = vehicle.cars[carIdx];
+  if (!car || car.isMain) return;
+  const lv = car.sizeLv || 0;
+  if (lv >= 3) { showMsg(`${car.name} 已達最大尺寸（與主車廂同寬、4 設施位）`); return; }
+  const price = 60 + lv * 35;
+  if (commission < price) { showMsg(`共用傭金不足（需要 ${price}）`); return; }
+  commission -= price;
+  car.sizeLv = lv + 1;
+  car.w = CAR_SIZE_WIDTHS[car.sizeLv];
+  car.maxHp += 40;
+  car.hp = Math.min(car.maxHp, car.hp + 40);
+  syncVehicleHpTotals();
+  if (mp.active) mpSyncVehicleFull();
+  showMsg(`📐 ${car.name} 擴建至 Lv.${car.sizeLv}（設施上限 ${getCarMaxFacilities(car)} 座，最大耐久 +40）！`);
+  renderShopContent();
+  updateHUD();
+};
+
 window.garageAddFacility = function(carIdx, facType) {
   const car = vehicle.cars[carIdx];
   if (!car) return;
-  if (car.facilities.length >= MAX_FACILITIES_PER_CAR) { showMsg(`${car.name} 設施插槽已滿`); return; }
+  if (car.facilities.length >= getCarMaxFacilities(car)) { showMsg(`${car.name} 設施插槽已滿`); return; }
   const priceMap = { storage: 65, freezer: 75, chemlab: 85 };
   const price = priceMap[facType] || 65;
   if (commission < price) { showMsg(`個人傭金不足（需要 ${price}）`); return; }
@@ -6779,7 +7305,9 @@ window.invUsePotionSelected = function() {
   const pm = POTION_TYPES[potKey];
   if (!pm) return;
   removeItemFromGridByUid(grid, item.uid);
-  player.bugAbility = { type: potKey, charges: pm.charges, maxCharges: pm.charges, cd: 0 };
+  const chg = item.potCharges || pm.charges;
+  const pwr = item.potPower || 1.0;
+  player.bugAbility = { type: potKey, charges: chg, maxCharges: chg, power: pwr, cd: 0 };
   selectedInv = null;
   showMsg(`已注射「${pm.name}」：獲得異蟲能力【${pm.ability}】（${pm.charges} 次），按 [V] 使用！`);
   renderBagUI();
@@ -6959,7 +7487,7 @@ function mpBuildEnemySnapshot() {
     if (en.dead) continue;
     if (en.id == null) en.id = nextEnemyId++;
     list.push([
-      en.id, Math.max(0, MP_ENEMY_TYPES.indexOf(en.type)), en.stage === 'adult' ? 2 : (en.stage === 'semi' ? 1 : 0),
+      en.id, Math.max(0, MP_ENEMY_TYPES.indexOf(en.type)), en.stage === 'queen' ? 3 : (en.stage === 'adult' ? 2 : (en.stage === 'semi' ? 1 : 0)),
       r1(en.x), r1(en.y), Math.round((en.angle || 0) * 100) / 100,
       r1(en.hp), r1(en.maxHp), en.armor > 0 ? r1(en.armor) : (en.maxArmor ? 0 : -1),
       Math.round((en.stun || 0) * 100) / 100, en.aggro ? 1 : 0,
@@ -6989,7 +7517,7 @@ function mpApplyEnemySnapshot(msg) {
     seen.add(id);
     let en = byId.get(id);
     if (!en) {
-      en = createEnemyEntity(MP_ENEMY_TYPES[a[1]] || 'humanoid', a[3], a[4], a[2] === 2 ? 'adult' : (a[2] === 1 ? 'semi' : 'juvenile'), !!a[10]);
+      en = createEnemyEntity(MP_ENEMY_TYPES[a[1]] || 'humanoid', a[3], a[4], a[2] === 3 ? 'queen' : (a[2] === 2 ? 'adult' : (a[2] === 1 ? 'semi' : 'juvenile')), !!a[10]);
       en.id = id;
       en.nx = a[3]; en.ny = a[4]; en.na = a[5];
       enemies.push(en);
@@ -7000,7 +7528,10 @@ function mpApplyEnemySnapshot(msg) {
     en.stun = a[9]; en.aggro = !!a[10];
     en.telegraph = a[11]; en.charge = a[12]; en.dashT = a[13]; en.burstLeft = a[14];
     if (en.bitesLeft !== undefined) en.bitesLeft = a[15];
-    if (a[16] !== undefined) en.growthLv = a[16];
+    if (a[16] !== undefined) {
+      en.growthLv = a[16];
+      if (en.isQueen) en.queenLevel = 1 + en.growthLv;
+    }
   }
   enemies.forEach(e => { if (!seen.has(e.id)) e.dead = true; });
   // 載具血量由房主結算
@@ -7013,6 +7544,10 @@ function mpApplyEnemySnapshot(msg) {
   syncVehicleHpTotals();
   if (typeof msg.gt === 'number') gameTime = msg.gt;
   if (typeof msg.re === 'number') regionElapsed = msg.re;
+  if (typeof msg.al === 'number') alertLevel = msg.al;
+  if (Array.isArray(msg.n)) {
+    nests = msg.n.map(a => ({ id: a[0], type: a[1], x: a[2], y: a[3], r: 34, hp: a[4], maxHp: a[5], absorbed: a[6] }));
+  }
 }
 
 // 把隊友狀態轉成 drawPlayer 能直接畫的物件，讓「自己眼中的自己」與「隊友眼中的自己」完全一致
@@ -7039,6 +7574,7 @@ function mpUpdateRemoteView(rp, dt) {
   v.useT = rp.ut ? 0.35 : Math.max(0, (v.useT || 0) - dt);
   v.swingDir = rp.sd || 1;
   if (v.throwT > 0) v.throwT = Math.max(0, v.throwT - dt);
+  if (v.chainsawT > 0) v.chainsawT = Math.max(0, v.chainsawT - dt);
   if (rp.sw) {
     if (!v.swing || v.swing.id !== rp.sw[0] || rp.swStamp !== rp.lastSeen) {
       v.swing = { id: rp.sw[0], t: rp.sw[1], dur: Math.max(0.05, rp.sw[2]), dir: rp.sw[3] };
@@ -7060,7 +7596,7 @@ function mpSyncVehicleFull() {
       fuelTankLv: vehicle.fuelTankLv || 0,
       refining: vehicle.refining, refineTotal: vehicle.refineTotal, refineFuel: vehicle.refineFuel,
       cars: vehicle.cars.map(c => ({
-        id: c.id, name: c.name, isMain: !!c.isMain, w: c.w, h: c.h,
+        id: c.id, name: c.name, isMain: !!c.isMain, sizeLv: c.sizeLv || 0, w: c.w, h: c.h,
         hp: c.hp, maxHp: c.maxHp, armorLv: c.armorLv || 0, destroyed: !!c.destroyed,
         facilities: c.facilities.map(f => ({
           id: f.id, type: f.type, name: f.name, slot: f.slot,
@@ -7093,7 +7629,9 @@ function applyMpVehicleData(d) {
       cleanCars.push(c);
     }
     vehicle.cars = cleanCars.map((c, idx) => {
-      const facs = (c.facilities || []).slice(0, MAX_FACILITIES_PER_CAR).map(f => {
+      const szLv = idx === 0 ? 0 : clamp(c.sizeLv || 0, 0, 3);
+      const maxF = idx === 0 ? 2 : CAR_SIZE_MAX_FACS[szLv];
+      const facs = (c.facilities || []).slice(0, maxF).map(f => {
         const nf = { id: f.id, type: f.type, name: f.name, slot: f.slot };
         if (f.type === 'storage') {
           const g = oldMap.get(f.id) || createGrid(STO_COLS, STO_ROWS);
@@ -7108,7 +7646,8 @@ function applyMpVehicleData(d) {
         id: idx + 1,
         name: idx === 0 ? '1號主車廂' : `${idx + 1}號拖掛車廂`,
         isMain: idx === 0,
-        w: idx === 0 ? 256 : TRAILER_W,
+        sizeLv: szLv,
+        w: idx === 0 ? 256 : CAR_SIZE_WIDTHS[szLv],
         h: 116,
         hp: c.hp, maxHp: c.maxHp, armorLv: c.armorLv || 0, destroyed: !!c.destroyed,
         facilities: facs
@@ -7127,6 +7666,9 @@ function buildMpWorldSnapshot() {
     gameTime,
     regionElapsed,
     spawnTierAnnounced,
+    totalKills,
+    alertLevel,
+    nextAlertKills,
     driverId: mp.driverId || null,
     gasStation: gasStation ? { ...gasStation } : null,
     vehicle: {
@@ -7134,7 +7676,7 @@ function buildMpWorldSnapshot() {
       fuel: vehicle.fuel, maxFuel: vehicle.maxFuel, fuelTankLv: vehicle.fuelTankLv || 0,
       refining: vehicle.refining, refineTotal: vehicle.refineTotal, refineFuel: vehicle.refineFuel,
       cars: vehicle.cars.map(c => ({
-        id: c.id, name: c.name, isMain: !!c.isMain, w: c.w, h: c.h,
+        id: c.id, name: c.name, isMain: !!c.isMain, sizeLv: c.sizeLv || 0, w: c.w, h: c.h,
         hp: c.hp, maxHp: c.maxHp, armorLv: c.armorLv || 0, destroyed: !!c.destroyed,
         facilities: c.facilities.map(f => ({
           id: f.id, type: f.type, name: f.name, slot: f.slot,
@@ -7186,6 +7728,13 @@ function applyMpWorldSnapshot(snap) {
 
 function mpNetUpdate(dt) {
   if (!(mp.active && mp.connected) || !player || !vehicle) return;
+
+  // 所有玩家共用傭金：偵測本地賺取或花費差額並即時同步至伺服器共用金庫
+  if (typeof mp.lastComm === 'number' && commission !== mp.lastComm) {
+    const delta = Math.round(commission - mp.lastComm);
+    mp.lastComm = commission;
+    if (delta !== 0) mpSend({ type: 'commission_delta', delta });
+  }
 
   // 非駕駛者：載具位置先平滑追隨駕駛端（並帶動車內玩家與車上屍體）
   const iAmDriver = player.inVehicle === 'driver';
@@ -7306,8 +7855,10 @@ function mpNetUpdate(dt) {
         type: 'enemy_sync',
         rd: round, ln: currentLane.id,
         gt: Math.round(gameTime * 1000) / 1000, re: Math.round(regionElapsed * 10) / 10,
+        al: alertLevel,
         e: mpBuildEnemySnapshot(),
-        cars: vehicle.cars.map(c => [Math.round(c.hp * 10) / 10, c.destroyed ? 1 : 0])
+        cars: vehicle.cars.map(c => [Math.round(c.hp * 10) / 10, c.destroyed ? 1 : 0]),
+        n: nests.map(n => [n.id, n.type, Math.round(n.x), Math.round(n.y), Math.round(n.hp), n.maxHp, n.absorbed])
       });
     }
   }
@@ -7419,6 +7970,7 @@ function handleMpMessage(msg) {
     mp.seed = msg.seed || 0;
     mp.driverId = msg.driverId || null;
     mp.lateJoin = Boolean(msg.lateJoin);
+    if (typeof msg.commission === 'number') { commission = msg.commission; mp.lastComm = msg.commission; }
     mp.remotePlayers.clear();
     document.getElementById('mp-lobby-screen').classList.add('hidden');
     document.getElementById('setup-screen').classList.remove('hidden');
@@ -7431,6 +7983,13 @@ function handleMpMessage(msg) {
   } else if (msg.type === 'world_snapshot') {
     if (mpClientMode() && msg.snapshot) {
       applyMpWorldSnapshot(msg.snapshot);
+    }
+  } else if (msg.type === 'commission_sync') {
+    if (typeof msg.commission === 'number') {
+      commission = msg.commission;
+      mp.lastComm = msg.commission;
+      if (state === 'shop') renderShopContent();
+      updateHUD();
     }
   } else if (msg.type === 'player_left') {
     mp.remotePlayers.delete(msg.id);
@@ -7515,6 +8074,14 @@ function handleMpMessage(msg) {
         effects.push({ type: 'thrust', x1: ev.x + Math.cos(ev.ang) * 40, y1: ev.y + Math.sin(ev.ang) * 40, x2: ev.x + Math.cos(ev.ang) * reach, y2: ev.y + Math.sin(ev.ang) * reach, life: 0.2, maxLife: 0.2 });
       } else if (ev.eqId === 'knuckles') {
         fxSparks(ev.x + Math.cos(ev.ang) * 26, ev.y + Math.sin(ev.ang) * 26, ev.ang, 5, '#fde047', 0.8, 80, 210);
+      } else if (ev.eqId === 'katana') {
+        const reach = 76 * rng;
+        effects.push({ type: 'thrust', x1: ev.x, y1: ev.y, x2: ev.x + Math.cos(ev.ang) * (reach + 32), y2: ev.y + Math.sin(ev.ang) * (reach + 32), life: 0.22, maxLife: 0.22 });
+        effects.push({ type: 'crescent', x: ev.x + Math.cos(ev.ang) * reach, y: ev.y + Math.sin(ev.ang) * reach, ang: ev.ang, r: 64 * rng, spread: 1.8, life: 0.26, maxLife: 0.26, color: '224,242,254', w: 9 });
+        fxSparks(ev.x + Math.cos(ev.ang) * reach, ev.y + Math.sin(ev.ang) * reach, ev.ang, 12, '#e0f2fe', 1.6, 90, 280);
+      } else if (ev.eqId === 'chainsaw') {
+        if (rp && rp.view) rp.view.chainsawT = 0.16;
+        if (ev.dir > 0) fxSparks(ev.x + Math.cos(ev.ang) * 44 * rng, ev.y + Math.sin(ev.ang) * 44 * rng, ev.ang + Math.PI, 4, '#fb923c', 1.4, 70, 220);
       } else if (ev.eqId === 'hammer') {
         const reach = 94 * rng;
         const slamX = ev.x + Math.cos(ev.ang) * (reach * 0.65);
@@ -7532,13 +8099,27 @@ function handleMpMessage(msg) {
       fxSparks(ev.x + Math.cos(ev.ang) * (bashRange * 0.8), ev.y + Math.sin(ev.ang) * (bashRange * 0.8), ev.ang, ev.heavy ? 10 : 6, '#bae6fd', bashSpread, 90, 260);
       if (rp && rp.view) rp.view.bashTime = ev.heavy ? 0.28 : 0.22;
     } else if (ev && ev.kind === 'medkit') {
-      effects.push({ type: 'flash', x: ev.x, y: ev.y, r: 46, life: 0.3, maxLife: 0.3, color: '52,211,153' });
-      effects.push({ type: 'ring', x: ev.x, y: ev.y, r: 40, life: 0.5, maxLife: 0.5, color: '#34d399', w: 3, expand: true });
-      effects.push({ type: 'ring', x: ev.x, y: ev.y, r: 26, life: 0.35, maxLife: 0.35, color: '#a7f3d0', w: 2, expand: true });
-      for (let i = 0; i < 8; i++) {
-        pushParticle({ x: ev.x + (Math.random() - 0.5) * 22, y: ev.y + (Math.random() - 0.5) * 22, vx: (Math.random() - 0.5) * 24, vy: -26 - Math.random() * 40, r: 3 + Math.random() * 2, life: 0.65, color: '#6ee7b7', shape: 'plus' });
+      const healR = ev.r || 135;
+      const healAmt = ev.heal || 25;
+      effects.push({ type: 'flash', x: ev.x, y: ev.y, r: 52, life: 0.32, maxLife: 0.32, color: '52,211,153' });
+      effects.push({ type: 'ring', x: ev.x, y: ev.y, r: healR, life: 0.55, maxLife: 0.55, color: '#34d399', w: 3, expand: true });
+      effects.push({ type: 'ring', x: ev.x, y: ev.y, r: 42, life: 0.38, maxLife: 0.38, color: '#a7f3d0', w: 2, expand: true });
+      for (let i = 0; i < 10; i++) {
+        pushParticle({ x: ev.x + (Math.random() - 0.5) * 26, y: ev.y + (Math.random() - 0.5) * 26, vx: (Math.random() - 0.5) * 24, vy: -26 - Math.random() * 40, r: 3 + Math.random() * 2, life: 0.65, color: '#6ee7b7', shape: 'plus' });
       }
       if (rp && rp.view) rp.view.useT = 0.45;
+      if (player && !player.downed && player.hp > 0 && dist(player.x, player.y, ev.x, ev.y) <= healR) {
+        const before = player.hp;
+        player.hp = Math.min(player.maxHp, player.hp + healAmt);
+        const gained = Math.round(player.hp - before);
+        if (gained > 0) {
+          spawnFloatText(player.x, player.y - 22, `+${gained} HP (隊友治療)`, '#34d399');
+          for (let i = 0; i < 6; i++) {
+            pushParticle({ x: player.x + (Math.random() - 0.5) * 18, y: player.y + (Math.random() - 0.5) * 18, vx: 0, vy: -30 - Math.random() * 25, r: 3, life: 0.6, color: '#6ee7b7', shape: 'plus' });
+          }
+          updateHUD();
+        }
+      }
     } else if (ev && ev.kind === 'dash') {
       spawnParticles(ev.x, ev.y, 10, '#7dd3fc', 30, 120, 2, 4, 0.18, 0.35);
     } else if (ev && ev.kind === 'radar') {
@@ -7579,7 +8160,7 @@ function handleMpMessage(msg) {
         corpses.push({ id: kid, x: msg.x, y: msg.y, rot: msg.rot || 0, type: msg.key, inTruck: false });
       }
       spawnParticles(msg.x, msg.y, msg.semi ? 24 : 16, msg.semi ? '#a855f7' : '#84cc16', 30, 180, 2, 5, 0.25, 0.6);
-      if (msg.killer === mp.myId) commission += msg.reward || 0;
+      // 傭金由全隊共用，房主結算擊殺獎勵後會自動同步給全隊
     }
   } else if (msg.type === 'ebullet') {
     if (mpClientMode() && vehicle && state !== 'menu' && state !== 'setup' && msg.b) {
@@ -7722,6 +8303,9 @@ function buildSaveData() {
     gameTime,
     regionElapsed,
     spawnTierAnnounced,
+    totalKills,
+    alertLevel,
+    nextAlertKills,
     invUidCounter,
     activeStorageKey,
     vehicle: {
@@ -7760,6 +8344,7 @@ function buildSaveData() {
     crates,
     traps,
     enemies,
+    nests,
     gasStation,
     marketShops,
     villageHouses,
@@ -7822,6 +8407,9 @@ function applySaveData(data) {
   gameTime = typeof data.gameTime === 'number' ? data.gameTime : 8.0;
   regionElapsed = data.regionElapsed || 0;
   spawnTierAnnounced = data.spawnTierAnnounced || 0;
+  totalKills = data.totalKills || 0;
+  alertLevel = data.alertLevel || 0;
+  nextAlertKills = data.nextAlertKills || 100;
   invUidCounter = data.invUidCounter || 100;
   activeStorageKey = data.activeStorageKey || 'storage:0:1';
 
@@ -7857,7 +8445,9 @@ function applySaveData(data) {
     car.w = num(car.w, i === 0 ? 256 : TRAILER_W);
     car.h = num(car.h, 116);
     if (!Array.isArray(car.facilities)) car.facilities = [];
-    car.facilities = car.facilities.slice(0, MAX_FACILITIES_PER_CAR);
+    car.sizeLv = i === 0 ? 0 : clamp(num(car.sizeLv, 0), 0, 3);
+    car.w = i === 0 ? 256 : CAR_SIZE_WIDTHS[car.sizeLv];
+    car.facilities = car.facilities.slice(0, getCarMaxFacilities(car));
     car.facilities.forEach(f => {
       if (f.type === 'storage' && (!f.grid || !Array.isArray(f.grid.items))) f.grid = createGrid(STO_COLS, STO_ROWS);
       if (f.type === 'freezer' && !Array.isArray(f.corpses)) f.corpses = [];
@@ -7875,7 +8465,8 @@ function applySaveData(data) {
   const fallbackItems = [ITEMS.find(i => i.id === 'shock'), ITEMS.find(i => i.id === 'thorns'), ITEMS.find(i => i.id === 'radar')];
   const eqs = [0, 1].map(i => {
     const e = savedEqs[i] || makeEqInstance(fallbackEqs[i]);
-    return { ...e, curCd: 0, reloading: 0, ammo: e.magSize ? clamp(num(e.ammo, e.magSize), 0, e.magSize) : null };
+    const maxM = getEqMagSize(e);
+    return { ...e, curCd: 0, reloading: 0, ammo: maxM ? clamp(num(e.ammo, maxM), 0, maxM) : null };
   });
   const items = [0, 1, 2].map(i => {
     const it = savedItems[i] || { ...fallbackItems[i], curCharges: fallbackItems[i].charges || null };
@@ -7924,6 +8515,7 @@ function applySaveData(data) {
   crates = Array.isArray(data.crates) ? data.crates : [];
   traps = Array.isArray(data.traps) ? data.traps : [];
   enemies = (Array.isArray(data.enemies) ? data.enemies : []).filter(e => e && !e.dead && e.hp > 0);
+  nests = Array.isArray(data.nests) ? data.nests.filter(n => n && n.hp > 0) : [];
   // 存檔 uid 計數器必須大於所有已存在格位物品，避免 uid 衝突
   const maxUid = [player.bagGrid, ...getAllStorageEntries().map(e => e.grid)]
     .flatMap(g => g.items.map(i => i.uid || 0)).reduce((a, b) => Math.max(a, b), 0);
@@ -7945,7 +8537,7 @@ function applySaveData(data) {
   if (dustMotes.length === 0) initDustMotes();
 
   // 關閉所有覆蓋視窗並切換至遊玩狀態
-  ['main-menu-screen', 'setup-screen', 'pause-screen', 'lane-screen', 'shop-screen', 'bag-screen', 'refinery-screen', 'freezer-screen', 'chemlab-screen', 'gameover-screen'].forEach(id => {
+  ['main-menu-screen', 'setup-screen', 'pause-screen', 'lane-screen', 'shop-screen', 'bag-screen', 'refinery-screen', 'freezer-screen', 'chemlab-screen', 'slave-screen', 'slave-overview-screen', 'downed-banner', 'gameover-screen'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.classList.add('hidden');
   });
@@ -8103,7 +8695,8 @@ function updateHUD() {
   const staySec = Math.floor(regionElapsed);
   const stayStr = `${String(Math.floor(staySec / 60)).padStart(2, '0')}:${String(staySec % 60).padStart(2, '0')}`;
   const { tier } = getSpawnTierInfo(regionElapsed);
-  const semiTag = currentLane.id === 'trade' ? '' : (tier >= 1 ? ` · ⚠編隊T${tier}(${stayStr})` : ` · 駐留 ${stayStr}`);
+  const alTag = alertLevel > 0 ? ` · 🚨警戒Lv.${alertLevel}` : '';
+  const semiTag = currentLane.id === 'trade' ? alTag : ((tier >= 1 ? ` · ⚠編隊T${tier}(${stayStr})` : ` · 駐留 ${stayStr}`) + alTag);
   const clockEl = document.getElementById('clock-txt');
   clockEl.textContent = getDayNightState().timeStr + semiTag;
   clockEl.style.color = (currentLane.id !== 'trade' && tier >= 1) ? '#fca5a5' : '#7dd3fc';
@@ -8266,19 +8859,23 @@ function drawVehicleBase(v) {
       ctx.beginPath(); ctx.moveTo(gx, r.top + 8); ctx.lineTo(gx, r.bottom - 8); ctx.stroke();
     }
 
-    // 拖掛車廂空設施插槽虛線提示
+    // 拖掛車廂空設施插槽虛線提示（依車廂等級動態顯示 2~4 格）
     if (r.idx > 0) {
-      for (let s = 0; s < MAX_FACILITIES_PER_CAR; s++) {
+      const maxS = getCarMaxFacilities(car);
+      const usableW = r.w - 22;
+      const step = usableW / maxS;
+      const boxW = Math.min(50, Math.floor(step - 8));
+      for (let s = 0; s < maxS; s++) {
         if (!car.facilities.some(f => f.slot === s)) {
-          const sx = s === 0 ? r.x - 36 : r.x + 36;
+          const sx = r.left + 11 + step * (s + 0.5);
           ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
           ctx.setLineDash([4, 4]);
-          roundRect(ctx, sx - 25, r.y - 40, 50, 28, 4);
+          roundRect(ctx, sx - boxW / 2, r.y - 40, boxW, 28, 4);
           ctx.stroke();
           ctx.setLineDash([]);
           ctx.fillStyle = 'rgba(148, 163, 184, 0.35)';
           ctx.font = '700 8px "JetBrains Mono"'; ctx.textAlign = 'center';
-          ctx.fillText('空設施位', sx, r.y - 24);
+          ctx.fillText('空位', sx, r.y - 24);
         }
       }
     }
@@ -8944,6 +9541,17 @@ function fxDrawMelee(p, eq) {
     ctx.fillStyle = '#fef08a';
     for (const sy of [-5, -1.6, 1.6, 5]) { ctx.beginPath(); ctx.moveTo(18, sy - 1); ctx.lineTo(22, sy); ctx.lineTo(18, sy + 1); ctx.closePath(); ctx.fill(); }
   }
+  else if (id === 'katana') {
+    // 武士刀（深色刀柄、金鍔與修長弧形銀刃）
+    ctx.fillStyle = '#18181b'; roundRect(ctx, 4, -1.7, 13, 3.4, 1); ctx.fill();
+    ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 0.8;
+    for (const x of [6, 9, 12, 15]) { ctx.beginPath(); ctx.moveTo(x, -1.6); ctx.lineTo(x + 1.2, 1.6); ctx.stroke(); }
+    ctx.fillStyle = '#facc15'; roundRect(ctx, 16.5, -4.4, 2.2, 8.8, 0.8); ctx.fill(); // 金鍔
+    ctx.strokeStyle = '#e0f2fe'; ctx.lineWidth = 2.6; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(19, 0); ctx.quadraticCurveTo(38, -2.5, 56, -5.2); ctx.stroke();
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.1;
+    ctx.beginPath(); ctx.moveTo(20, -0.5); ctx.quadraticCurveTo(38, -3.1, 56, -5.4); ctx.stroke();
+  }
   else if (id === 'fireaxe') fxDrawFireaxe(bs);
   else if (id === 'spear') fxDrawSpear();
   else if (id === 'hammer') {
@@ -8971,6 +9579,32 @@ function drawHeldEquipment(p, eq) {
   if (id === 'pistol' || id === 'smg' || id === 'rifle' || id === 'sniper' || id === 'rocket') fxDrawGun(p, eq);
   else if (id === 'shield' || id === 'heavyshield') fxDrawShield(p, id === 'heavyshield');
   else if (id === 'medkit') fxDrawMedkit(p);
+  else if (id === 'chainsaw') {
+    const rev = (p.chainsawT || 0) > 0;
+    const jx = rev ? (Math.random() - 0.5) * 1.8 : 0;
+    const jy = rev ? (Math.random() - 0.5) * 1.8 : 0;
+    ctx.save();
+    ctx.translate(jx, jy);
+    // 導板與高速轉動鋸鏈
+    ctx.fillStyle = '#94a3b8'; ctx.strokeStyle = '#334155'; ctx.lineWidth = 1;
+    roundRect(ctx, 22, -3.2, 32, 6.4, 3); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#1e293b'; ctx.fillRect(26, -1.2, 22, 2.4);
+    const toothOff = rev ? ((worldTick * 55) % 5) : 0;
+    ctx.fillStyle = rev ? '#fef08a' : '#cbd5e1';
+    for (let tx = 24 + toothOff; tx < 52; tx += 5) {
+      ctx.fillRect(tx, -4.4, 2.2, 1.5);
+      ctx.fillRect(52 - (tx - 24), 2.9, 2.2, 1.5);
+    }
+    // 橘紅引擎機身與防滑握把
+    ctx.fillStyle = '#ea580c'; ctx.strokeStyle = '#7c2d12'; ctx.lineWidth = 1.2;
+    roundRect(ctx, 8, -5.8, 16, 11.6, 2.5); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#18181b';
+    ctx.fillRect(11, -4.2, 4, 8.4); // 散熱柵
+    ctx.fillRect(18, -6.5, 3, 13);  // 前護手橫桿
+    ctx.restore();
+    fxArm(2, -9.5, 19 + jx, -4.5 + jy, -2);
+    fxArm(2, 9.5, 11 + jx, 3.5 + jy, 2);
+  }
   else if (id === 'drone') {
     // 手持無人機遙控器
     fxArm(2, -9.5, 11, -3, -2); fxArm(2, 9.5, 11, 3, 2);
@@ -9511,7 +10145,8 @@ function drawEnemy(en) {
   ctx.beginPath(); ctx.ellipse(1.5, 2.5, en.r * 1.15, en.r * 0.8, ang0, 0, Math.PI * 2); ctx.fill();
   ctx.restore();
 
-  const isAdult = en.stage === 'adult';
+  const isQueen = en.stage === 'queen' || Boolean(en.isQueen);
+  const isAdult = en.stage === 'adult' || isQueen;
   const isSemi = en.stage === 'semi' || isAdult;
 
   // 前搖警戒
@@ -9549,7 +10184,7 @@ function drawEnemy(en) {
   ctx.save();
   ctx.translate(en.x, en.y);
   ctx.rotate(ang0);
-  const adultScale = (isAdult ? 1.24 : 1) * (1 + (en.growthLv || 0) * 0.16);
+  const adultScale = (isQueen ? 1.62 : (isAdult ? 1.24 : 1)) * (1 + (en.growthLv || 0) * 0.14);
   if (adultScale !== 1) ctx.scale(adultScale, adultScale);
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   const t = worldTick;
@@ -9894,7 +10529,12 @@ function drawEnemy(en) {
       }
       topY -= 6;
     }
-    if (isAdult) {
+    if (isQueen) {
+      ctx.fillStyle = '#fde047';
+      ctx.font = '800 11px "JetBrains Mono", "Microsoft JhengHei"';
+      ctx.textAlign = 'center';
+      ctx.fillText(`👑 女王 Lv.${en.queenLevel || 1}`, en.x, topY - 2);
+    } else if (isAdult) {
       ctx.fillStyle = '#f0abfc';
       ctx.font = '800 9.5px "JetBrains Mono", "Microsoft JhengHei"';
       ctx.textAlign = 'center';
@@ -10492,18 +11132,20 @@ function drawBlackMarket() {
   ctx.lineWidth = 1.6;
   for (let i = 0; i < marketShops.length - 1; i++) {
     const a = marketShops[i], b = marketShops[i + 1];
+    if (Math.abs(a.y - b.y) > 10) continue;
+    const rowWireY = a.y - a.h / 2 + 12;
     const x1 = a.x + a.w / 2 - 4, x2 = b.x - b.w / 2 + 4;
     const midX = (x1 + x2) / 2;
     ctx.beginPath();
-    ctx.moveTo(x1, wireY);
-    ctx.quadraticCurveTo(midX, wireY + 18, x2, wireY);
+    ctx.moveTo(x1, rowWireY);
+    ctx.quadraticCurveTo(midX, rowWireY + 18, x2, rowWireY);
     ctx.stroke();
 
     // 串燈泡（暖黃與電青交錯）
     for (let k = 1; k <= 5; k++) {
       const t = k / 6;
       const bx = (1 - t) * (1 - t) * x1 + 2 * (1 - t) * t * midX + t * t * x2;
-      const by = (1 - t) * (1 - t) * wireY + 2 * (1 - t) * t * (wireY + 18) + t * t * wireY;
+      const by = (1 - t) * (1 - t) * rowWireY + 2 * (1 - t) * t * (rowWireY + 18) + t * t * rowWireY;
       const col = (k + i) % 2 === 0 ? '#fde047' : '#38bdf8';
       ctx.fillStyle = col;
       ctx.beginPath(); ctx.arc(bx, by, 2.2, 0, Math.PI * 2); ctx.fill();
@@ -10596,6 +11238,8 @@ function drawVillageHousesRoof() {
 
 // ================= 主畫面繪製 =================
 function render() {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.imageSmoothingEnabled = true;
   const th = REGION_THEMES[currentLane.id] || REGION_THEMES.init;
   ctx.fillStyle = th.ground;
   ctx.fillRect(0, 0, W, H);
@@ -10889,7 +11533,8 @@ function render() {
     }
   }
 
-  // 異蟲敵人
+  // 異蟲巢穴與敵人
+  drawNests();
   enemies.forEach(en => drawEnemy(en));
 
   // 子彈與毒酸彈、投擲物

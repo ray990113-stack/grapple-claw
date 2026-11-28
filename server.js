@@ -196,6 +196,8 @@ function sanitizeEvent(ev) {
       x: num(ev.x), y: num(ev.y), ang: num(ev.ang),
       heavy: ev.heavy ? 1 : 0,
       rng: Math.min(3, Math.max(0.5, num(ev.rng, 1))),
+      heal: ev.kind === 'medkit' ? Math.min(200, Math.max(0, num(ev.heal, 25))) : undefined,
+      r: ev.kind === 'medkit' ? Math.min(320, Math.max(40, num(ev.r, 135))) : undefined,
       skill: ev.skill ? String(ev.skill).slice(0, 16) : undefined
     };
   }
@@ -259,6 +261,7 @@ wss.on('connection', (ws) => {
         hostId: client.id,
         driverId: null,
         started: false,
+        commission: 40,
         members: new Map([[client.id, client]])
       };
       rooms.set(code, room);
@@ -296,6 +299,7 @@ wss.on('connection', (ws) => {
           room: getRoomSnapshot(room),
           seed: room.seed || 0,
           driverId: room.driverId || null,
+          commission: room.commission,
           lateJoin: true
         });
       }
@@ -321,11 +325,13 @@ wss.on('connection', (ws) => {
     if (msg.type === 'start_match') {
       if (room.hostId !== client.id) return;
       room.started = true;
+      room.commission = 40;
       room.seed = Math.floor(Math.random() * 1e9);
       broadcastRoom(room, {
         type: 'match_started',
         room: getRoomSnapshot(room),
-        seed: room.seed
+        seed: room.seed,
+        commission: room.commission
       });
       return;
     }
@@ -411,6 +417,15 @@ wss.on('connection', (ws) => {
       return;
     }
 
+    if (msg.type === 'commission_delta') {
+      const delta = Math.round(num(msg.delta, 0));
+      if (delta !== 0 && Math.abs(delta) <= 50000) {
+        room.commission = Math.max(0, (room.commission || 0) + delta);
+        broadcastRoom(room, { type: 'commission_sync', commission: room.commission });
+      }
+      return;
+    }
+
     if (msg.type === 'player_dead') {
       client.aboard = null;
       broadcastRoom(room, { type: 'player_dead', id: client.id }, ws);
@@ -434,12 +449,19 @@ wss.on('connection', (ws) => {
       const cars = Array.isArray(msg.cars)
         ? msg.cars.slice(0, 32).map(c => [num(c && c[0]), num(c && c[1])])
         : [];
+      const n = Array.isArray(msg.n)
+        ? msg.n.slice(0, 16).map(a => Array.isArray(a) && a.length >= 7 ? [
+            Math.floor(num(a[0])), String(a[1] || 'humanoid').slice(0, 12),
+            num(a[2]), num(a[3]), num(a[4]), num(a[5]), Math.floor(num(a[6]))
+          ] : null).filter(Boolean)
+        : [];
       broadcastRoom(room, {
         type: 'enemy_sync',
         rd: Math.floor(num(msg.rd, 1)),
         ln: String(msg.ln || '').slice(0, 12),
         gt: num(msg.gt), re: num(msg.re),
-        e, cars
+        al: Math.floor(num(msg.al, 0)),
+        e, cars, n
       }, ws);
       return;
     }
