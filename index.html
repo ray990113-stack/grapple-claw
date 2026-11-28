@@ -639,6 +639,7 @@
 
   <div id="tc-row-topleft">
     <button class="tc-btn sq" id="tcb-bag"><b>背包</b><small>B</small></button>
+    <button class="tc-btn sq" id="tcb-slaves"><b>奴隸</b><small>X</small></button>
     <button class="tc-btn sq" id="tcb-pause"><b>暫停</b><small>ESC</small></button>
   </div>
   <div id="tc-row-midright">
@@ -1057,6 +1058,18 @@
   </div>
 </div>
 
+<!-- 奴隸總覽介面 ([X]) -->
+<div id="slave-overview-screen" class="overlay hidden">
+  <div class="panel" style="max-width:740px;">
+    <div class="panel-header">
+      <h1>⛓ 奴隸總覽（遠程指揮）</h1>
+      <span class="badge">SLAVE ROSTER · [X] / [ESC] 關閉</span>
+    </div>
+    <div id="slave-overview-body" class="shop-list"></div>
+    <button class="btn" style="margin-top:14px;width:100%;text-align:center;" onclick="closeSlaveOverview()">關閉奴隸總覽 [X / ESC]</button>
+  </div>
+</div>
+
 <!-- 奴隸指揮與裝備管理介面 -->
 <div id="slave-screen" class="overlay hidden">
   <div class="panel" style="max-width:720px;">
@@ -1128,7 +1141,13 @@ const CORPSE_TYPES = {
   armored:       { name: '堅甲幼體屍體',   price: 30, fuel: 20, shell: '#334155', accent: '#7dd3fc' },
   armored_semi:  { name: '堅甲半成體屍體', price: 56, fuel: 34, shell: '#1e293b', accent: '#38bdf8', semi: true },
   feeder:        { name: '食糧幼體屍體',   price: 16, fuel: 22, shell: '#7c2d12', accent: '#fdba74' },
-  feeder_semi:   { name: '食糧半成體屍體', price: 32, fuel: 38, shell: '#9a3412', accent: '#fed7aa', semi: true }
+  feeder_semi:   { name: '食糧半成體屍體', price: 32, fuel: 38, shell: '#9a3412', accent: '#fed7aa', semi: true },
+  humanoid_adult:{ name: '尖牙成體屍體',   price: 62, fuel: 40, shell: '#142604', accent: '#ef4444', adult: true },
+  upper_adult:   { name: '毒酸成體屍體',   price: 74, fuel: 46, shell: '#032010', accent: '#bef264', adult: true },
+  lower_adult:   { name: '衝刺成體屍體',   price: 92, fuel: 54, shell: '#3b0707', accent: '#fb923c', adult: true },
+  cluster_adult: { name: '托育成體屍體',   price: 128, fuel: 68, shell: '#240852', accent: '#f0abfc', adult: true },
+  armored_adult: { name: '堅甲成體屍體',   price: 96, fuel: 56, shell: '#0f172a', accent: '#38bdf8', adult: true },
+  feeder_adult:  { name: '食糧成體屍體',   price: 58, fuel: 62, shell: '#d6d3d1', accent: '#fbbf24', adult: true }
 };
 
 // 三角洲風格網格物資定義
@@ -1932,9 +1951,11 @@ function startGame() {
   gameTime = 8.0;
   initDustMotes();
   startRound('init', '初始荒地');
-  if (mp.active && mpClientMode()) {
+  if (mp.active) {
     mp.lateJoin = false;
-    mpSend({ type: 'request_world_sync' });
+    mp.resyncCd = 0;
+    if (mpClientMode()) mpSend({ type: 'request_world_sync' });
+    else if (mpIsHost()) mpSend({ type: 'world_snapshot', to: '*', snapshot: buildMpWorldSnapshot() });
   }
   if (!loopStarted) {
     loopStarted = true;
@@ -2137,12 +2158,17 @@ window.addEventListener('keydown', e => {
     if (state === 'freezer') { closeFreezerScreen(); return; }
     if (state === 'chemlab') { closeChemlabScreen(); return; }
     if (state === 'slave') { closeSlaveScreen(); return; }
+    if (state === 'slave_overview') { closeSlaveOverview(); return; }
     if (state === 'playing') { openPauseScreen(); return; }
     if (state === 'paused') { resumeGame(); return; }
   }
   if (k === 'b') {
     if (state === 'playing') { openBagScreen(); return; }
     if (state === 'bag') { closeBagScreen(); return; }
+  }
+  if (k === 'x') {
+    if (state === 'playing') { openSlaveOverview(); return; }
+    if (state === 'slave_overview') { closeSlaveOverview(); return; }
   }
   if (state !== 'playing') return;
 
@@ -2151,7 +2177,7 @@ window.addEventListener('keydown', e => {
   if (k === '1') player.itemIdx = 0;
   if (k === '2') player.itemIdx = 1;
   if (k === '3') player.itemIdx = 2;
-  if (k === ' ') triggerDash();
+  if (k === ' ' && !e.repeat) triggerDash();
   if (k === 'f') triggerInteract();
   if (k === 'v') useBugAbility();
   if (k === 'r') handleRKey();
@@ -2330,7 +2356,23 @@ function tcBindButton(id, handler) {
   el.addEventListener('pointerleave', up);
 }
 tcBindButton('tcb-interact', () => triggerInteract());
-tcBindButton('tcb-dash', () => triggerDash());
+(function bindDashHold() {
+  const el = tcEl('tcb-dash');
+  if (!el) return;
+  const on = (e) => {
+    e.preventDefault();
+    el.classList.add('pressed');
+    keys[' '] = true;
+    try { if (navigator.vibrate) navigator.vibrate(8); } catch (_) {}
+    if (state === 'playing' && player) triggerDash();
+  };
+  const off = () => { keys[' '] = false; el.classList.remove('pressed'); };
+  el.addEventListener('pointerdown', on);
+  el.addEventListener('pointerup', off);
+  el.addEventListener('pointercancel', off);
+  el.addEventListener('pointerleave', off);
+})();
+tcBindButton('tcb-slaves', () => openSlaveOverview());
 tcBindButton('tcb-reload', () => handleRKey());
 tcBindButton('tcb-swap', () => { player.eqIdx = player.eqIdx === 0 ? 1 : 0; });
 tcBindButton('tcb-item', () => useItem());
@@ -2415,6 +2457,7 @@ function triggerDash() {
   player.dashTime = 0.16;
   player.dashCd = 1.35;
   spawnParticles(player.x, player.y, 10, '#7dd3fc', 30, 120, 2, 4, 0.18, 0.35);
+  if (mp.active) mpSend({ type: 'action_event', event: { kind: 'dash', x: player.x, y: player.y } });
 }
 
 function handleRKey() {
@@ -2465,6 +2508,7 @@ function executeBugSkill(skillType) {
         damageEnemy(en, 58 * dmgMult);
       }
     });
+    if (mp.active) mpSend({ type: 'action_event', event: { kind: 'bug_skill', skill: 'humanoid', x: player.x, y: player.y, ang } });
     spawnFloatText(player.x, player.y - 24, '🦷 尖牙咬合！', '#f87171');
   } else if (skillType === 'upper') {
     // 毒酸：噴射友方腐蝕毒彈
@@ -2472,7 +2516,9 @@ function executeBugSkill(skillType) {
     const ty = clamp(mouse.wy, 30, WORLD.h - 30);
     const d = dist(player.x, player.y, tx, ty);
     alertEnemiesOnAttack(player.x, player.y, 460);
-    thrown.push({ kind: 'bug_acid', sx: player.x + Math.cos(ang) * 14, sy: player.y + Math.sin(ang) * 14, tx, ty, t: 0, dur: clamp(d / 560, 0.22, 0.62), spin: 9, hmax: Math.min(48, 16 + d * 0.12) });
+    const ba = { kind: 'bug_acid', sx: player.x + Math.cos(ang) * 14, sy: player.y + Math.sin(ang) * 14, tx, ty, t: 0, dur: clamp(d / 560, 0.22, 0.62), spin: 9, hmax: Math.min(48, 16 + d * 0.12) };
+    thrown.push(ba);
+    if (mp.active) mpSend({ type: 'action_event', event: { kind: 'throw', tKind: 'bug_acid', sx: ba.sx, sy: ba.sy, tx, ty, dur: ba.dur, spin: ba.spin, hmax: ba.hmax } });
     spawnFloatText(player.x, player.y - 24, '🧪 噴射毒彈！', '#a3e635');
   } else if (skillType === 'lower') {
     // 衝刺：無敵高速突刺衝鋒
@@ -2483,12 +2529,14 @@ function executeBugSkill(skillType) {
     addShake(4.5, 0.16);
     alertEnemiesOnAttack(player.x, player.y, 320);
     spawnParticles(player.x, player.y, 16, '#fb923c', 50, 200, 2, 4.5, 0.22, 0.45);
+    if (mp.active) mpSend({ type: 'action_event', event: { kind: 'bug_skill', skill: 'lower', x: player.x, y: player.y, ang } });
     spawnFloatText(player.x, player.y - 24, '⚡ 異蟲突刺！', '#fb923c');
   } else if (skillType === 'armored') {
     // 堅甲：獲得 +50 額外護盾
     player.bugShield = Math.min(100, (player.bugShield || 0) + 50);
     effects.push({ type: 'ring', x: player.x, y: player.y, r: 44, life: 0.4, maxLife: 0.4, color: '#38bdf8', w: 4, expand: true });
     spawnParticles(player.x, player.y, 14, '#7dd3fc', 35, 130, 2, 4, 0.25, 0.5);
+    if (mp.active) mpSend({ type: 'action_event', event: { kind: 'bug_skill', skill: 'armored', x: player.x, y: player.y } });
     spawnFloatText(player.x, player.y - 24, '🛡 堅甲護盾 +50', '#38bdf8');
   } else if (skillType === 'feeder') {
     // 食糧：立即回血 +45 HP 並補充飢渴
@@ -2497,6 +2545,7 @@ function executeBugSkill(skillType) {
     player.thirst = Math.min(player.maxThirst, player.thirst + 15);
     effects.push({ type: 'ring', x: player.x, y: player.y, r: 46, life: 0.45, maxLife: 0.45, color: '#4ade80', w: 3.5, expand: true });
     spawnParticles(player.x, player.y, 14, '#4ade80', 30, 120, 2, 4, 0.3, 0.55);
+    if (mp.active) mpSend({ type: 'action_event', event: { kind: 'bug_skill', skill: 'feeder', x: player.x, y: player.y } });
     spawnFloatText(player.x, player.y - 24, '❤ 食糧再生 +45 HP', '#4ade80');
   }
 }
@@ -2625,7 +2674,7 @@ function triggerInteract() {
       return;
     }
     if (nearChemlabFac) {
-      const baseKey = (player.carrying.type || 'humanoid').replace('_semi', '');
+      const baseKey = getCorpseBaseType(player.carrying.type);
       const potKey = POTION_TYPES[baseKey] ? baseKey : 'humanoid';
       const pm = POTION_TYPES[potKey];
       if (!addItemToGrid(player.bagGrid, `pot:${potKey}`)) {
@@ -2750,8 +2799,6 @@ function getMpPlayersOutside() {
 window.switchVehicleZone = function(zone) {
   if (zone === 'driver') {
     if (player.carrying) { showMsg('請先放下屍體再進入駕駛座'); return; }
-    const outsideNow = getMpPlayersOutside();
-    if (outsideNow.length > 0) { showMsg(`還有隊友在車外：${outsideNow.join('、')}，全員上車才能開車`); return; }
     if (mp.active) mpSend({ type: 'claim_driver', claiming: true });
     player.inVehicle = 'driver';
     player.x = vehicle.x + 76;
@@ -2910,14 +2957,16 @@ window.closeChemlabScreen = function() {
   updateHUD();
 };
 
+function getCorpseBaseType(t) { return (t || 'humanoid').replace(/_(semi|adult)$/, ''); }
+
 function countAvailableCorpsesForBase(baseKey) {
   let cnt = 0;
   corpses.forEach(c => {
-    if (c.inTruck && (c.type || 'humanoid').replace('_semi', '') === baseKey) cnt++;
+    if (c.inTruck && getCorpseBaseType(c.type) === baseKey) cnt++;
   });
   getAllFreezers().forEach(fz => {
     (fz.fac.corpses || []).forEach(c => {
-      if ((c.type || 'humanoid').replace('_semi', '') === baseKey) cnt++;
+      if (getCorpseBaseType(c.type) === baseKey) cnt++;
     });
   });
   return cnt;
@@ -2925,7 +2974,7 @@ function countAvailableCorpsesForBase(baseKey) {
 
 function consumeOneCorpseForBase(baseKey) {
   // 優先消耗車廂地板屍體，其次消耗冷藏庫屍體
-  const floorIdx = corpses.findIndex(c => c.inTruck && (c.type || 'humanoid').replace('_semi', '') === baseKey);
+  const floorIdx = corpses.findIndex(c => c.inTruck && getCorpseBaseType(c.type) === baseKey);
   if (floorIdx >= 0) {
     const rm = corpses.splice(floorIdx, 1)[0];
     if (mp.active && rm.id) mpSend({ type: 'world_op', op: { kind: 'corpse_remove', kid: rm.id } });
@@ -2933,7 +2982,7 @@ function consumeOneCorpseForBase(baseKey) {
   }
   for (const fz of getAllFreezers()) {
     const fList = fz.fac.corpses || [];
-    const idx = fList.findIndex(c => (c.type || 'humanoid').replace('_semi', '') === baseKey);
+    const idx = fList.findIndex(c => getCorpseBaseType(c.type) === baseKey);
     if (idx >= 0) {
       fList.splice(idx, 1);
       if (mp.active) mpSyncVehicleFull();
@@ -3161,6 +3210,9 @@ function startSwing(eq) {
   const dur = Math.min(d.dur, Math.max(0.1, eq.curCd * 0.95));
   player.swingDir = -(player.swingDir || 1);
   player.swing = { id: eq.id, t: dur, dur, dir: player.swingDir };
+  if (mp.active) {
+    mpSend({ type: 'action_event', event: { kind: 'swing', eqId: eq.id, dir: player.swingDir, dur, x: player.x, y: player.y, ang: player.angle, rng: getEqRngMult(eq) } });
+  }
 }
 
 function swingAngleAt(d, p, dir) {
@@ -3486,6 +3538,7 @@ function useItem() {
   } else if (it.id === 'radar') {
     player.radarOn = !player.radarOn;
     effects.push({ type: 'ring', x: player.x, y: player.y, r: 70, life: 0.35, maxLife: 0.35, color: '#22d3ee', w: 2, expand: true });
+    if (mp.active) mpSend({ type: 'action_event', event: { kind: 'radar', x: player.x, y: player.y } });
     showMsg(player.radarOn ? '探索儀：已啟動聲納掃描' : '探索儀：已關閉');
   } else if (it.id === 'tracker') {
     let best = null, bestD = 95;
@@ -3497,6 +3550,7 @@ function useItem() {
     player.trackStart = performance.now();
     const tg = player.trackedTarget;
     thrown.push({ kind: 'tracker', sx, sy, tx: tg.x, ty: tg.y, t: 0, dur: 0.16, spin: 0, hmax: 0 });
+    if (mp.active) mpSend({ type: 'action_event', event: { kind: 'throw', tKind: 'tracker', sx, sy, tx: tg.x, ty: tg.y, dur: 0.16, spin: 0, hmax: 0 } });
     player.throwT = 0.2; player.throwKind = 'tracker';
     showMsg(best ? `定位儀已附身：${best.name}` : '定位儀已附身：我方卡車');
   } else if (it.id === 'grenade') {
@@ -3511,47 +3565,71 @@ function useItem() {
 }
 
 // ================= 異蟲生成與傷害 =================
-function createEnemyEntity(type, x, y, isSemi = false, aggro = false) {
+function createEnemyEntity(type, x, y, stageArg = 'juvenile', aggro = false) {
+  const stage = stageArg === true ? 'semi' : (stageArg === false ? 'juvenile' : (stageArg || 'juvenile'));
+  const isSemi = stage === 'semi';
+  const isAdult = stage === 'adult';
   const scale = 1 + (round - 1) * 0.14;
   const base = {
     id: nextEnemyId++,
-    type, stage: isSemi ? 'semi' : 'juvenile',
+    type, stage,
+    eaten: 0,
+    eatNeed: isAdult ? 15 : 10,
+    growthLv: 0,
     x, y, aggro, stun: 0, atkCd: 0,
     angle: Math.random() * 6.28, wanderAng: Math.random() * 6.28,
     wanderT: 1.5 + Math.random() * 0.5, legPhase: Math.random() * 10
   };
   if (type === 'humanoid') {
-    if (isSemi) {
-      return { ...base, name: '異蟲-尖牙-半成體', r: 14, hp: 108 * scale, maxHp: 108 * scale, speed: 118, dmg: 22, atkRange: 20 };
-    }
+    if (isAdult) return { ...base, name: '異蟲-尖牙-成體', r: 18.5, hp: 245 * scale, maxHp: 245 * scale, speed: 130, dmg: 40, atkRange: 30 };
+    if (isSemi)  return { ...base, name: '異蟲-尖牙-半成體', r: 14, hp: 108 * scale, maxHp: 108 * scale, speed: 118, dmg: 22, atkRange: 20 };
     return { ...base, name: '異蟲-尖牙-幼體', r: 11, hp: 46 * scale, maxHp: 46 * scale, speed: 108, dmg: 12, atkRange: 6 };
   } else if (type === 'upper') {
-    if (isSemi) {
-      return { ...base, name: '異蟲-毒酸-半成體', r: 13.5, hp: 88 * scale, maxHp: 88 * scale, speed: 88, dmg: 18, atkCd: 1.4, charge: 0, aimAng: 0, aimTx: x, aimTy: y, lobCount: 3, burstLeft: 0, burstCd: 0 };
-    }
+    if (isAdult) return { ...base, name: '異蟲-毒酸-成體', r: 18, hp: 210 * scale, maxHp: 210 * scale, speed: 94, dmg: 25, atkCd: 1.4, charge: 0, aimAng: 0, aimTx: x, aimTy: y, lobCount: 3, burstLeft: 0, burstCd: 0 };
+    if (isSemi)  return { ...base, name: '異蟲-毒酸-半成體', r: 13.5, hp: 88 * scale, maxHp: 88 * scale, speed: 88, dmg: 18, atkCd: 1.4, charge: 0, aimAng: 0, aimTx: x, aimTy: y, lobCount: 3, burstLeft: 0, burstCd: 0 };
     return { ...base, name: '異蟲-毒酸-幼體', r: 10.5, hp: 36 * scale, maxHp: 36 * scale, speed: 84, dmg: 14, atkCd: 1.4, charge: 0, aimAng: 0, aimTx: x, aimTy: y, lobCount: 1, burstLeft: 0, burstCd: 0 };
   } else if (type === 'lower') {
-    if (isSemi) {
-      return { ...base, name: '異蟲-衝鋒-半成體', r: 17.5, hp: 145 * scale, maxHp: 145 * scale, speed: 102, dmg: 42, atkCd: 2.0, telegraph: 0, dashT: 0, dashAng: 0, chargeRange: 340, dashSplash: 26 };
-    }
-    return { ...base, name: '異蟲-衝擊-幼體', r: 12.5, hp: 58 * scale, maxHp: 58 * scale, speed: 94, dmg: 26, atkCd: 2.0, telegraph: 0, dashT: 0, dashAng: 0, chargeRange: 270, dashSplash: 6 };
+    if (isAdult) return { ...base, name: '異蟲-衝刺-成體', r: 22.5, hp: 320 * scale, maxHp: 320 * scale, speed: 110, dmg: 58, atkCd: 2.0, telegraph: 0, dashT: 0, dashAng: 0, dashChains: 0, chargeRange: 410, dashSplash: 36 };
+    if (isSemi)  return { ...base, name: '異蟲-衝鋒-半成體', r: 17.5, hp: 145 * scale, maxHp: 145 * scale, speed: 102, dmg: 42, atkCd: 2.0, telegraph: 0, dashT: 0, dashAng: 0, dashChains: 0, chargeRange: 340, dashSplash: 26 };
+    return { ...base, name: '異蟲-衝擊-幼體', r: 12.5, hp: 58 * scale, maxHp: 58 * scale, speed: 94, dmg: 26, atkCd: 2.0, telegraph: 0, dashT: 0, dashAng: 0, dashChains: 0, chargeRange: 270, dashSplash: 6 };
   } else if (type === 'cluster') {
-    if (isSemi) {
-      return { ...base, name: '異蟲-托育-半成體', r: 21, hp: 215 * scale, maxHp: 215 * scale, speed: 82, dmg: 24, atkRange: 10 };
-    }
+    if (isAdult) return { ...base, name: '異蟲-托育-成體', r: 27, hp: 460 * scale, maxHp: 460 * scale, speed: 78, dmg: 34, atkRange: 14, spitCount: 0, spitCd: 5.5 };
+    if (isSemi)  return { ...base, name: '異蟲-托育-半成體', r: 21, hp: 215 * scale, maxHp: 215 * scale, speed: 82, dmg: 24, atkRange: 10 };
     return { ...base, name: '異蟲-托育-幼體', r: 16.5, hp: 92 * scale, maxHp: 92 * scale, speed: 70, dmg: 16, atkRange: 6 };
   } else if (type === 'armored') {
-    if (isSemi) {
-      return { ...base, name: '異蟲-堅甲-半成體', r: 19, hp: 150 * scale, maxHp: 150 * scale, armor: 170 * scale, maxArmor: 170 * scale, armorBroken: false, speed: 48, brokenSpeed: 70, dmg: 28, atkRange: 10 };
-    }
+    if (isAdult) return { ...base, name: '異蟲-堅甲-成體', r: 23.5, hp: 290 * scale, maxHp: 290 * scale, armor: 360 * scale, maxArmor: 360 * scale, armorBroken: false, breakSurgeT: 0, speed: 44, brokenSpeed: 54, dmg: 42, atkRange: 14 };
+    if (isSemi)  return { ...base, name: '異蟲-堅甲-半成體', r: 19, hp: 150 * scale, maxHp: 150 * scale, armor: 170 * scale, maxArmor: 170 * scale, armorBroken: false, speed: 48, brokenSpeed: 70, dmg: 28, atkRange: 10 };
     return { ...base, name: '異蟲-堅甲-幼體', r: 14.5, hp: 56 * scale, maxHp: 56 * scale, armor: 68 * scale, maxArmor: 68 * scale, armorBroken: false, speed: 62, brokenSpeed: 88, dmg: 18, atkRange: 7 };
   } else if (type === 'feeder') {
-    if (isSemi) {
-      return { ...base, name: '異蟲-食糧-半成體', r: 17, hp: 112 * scale, maxHp: 112 * scale, speed: 38, dmg: 0, passive: true, bitesLeft: 4, maxBites: 4 };
-    }
+    if (isAdult) return { ...base, name: '異蟲-食糧-成體', r: 21.5, hp: 240 * scale, maxHp: 240 * scale, speed: 34, dmg: 0, passive: true, bitesLeft: 9, maxBites: 9 };
+    if (isSemi)  return { ...base, name: '異蟲-食糧-半成體', r: 17, hp: 112 * scale, maxHp: 112 * scale, speed: 38, dmg: 0, passive: true, bitesLeft: 4, maxBites: 4 };
     return { ...base, name: '異蟲-食糧-幼體', r: 12, hp: 42 * scale, maxHp: 42 * scale, speed: 44, dmg: 0, passive: true, bitesLeft: 1, maxBites: 1 };
   }
   return { ...base, type: 'mini', name: '異蟲-幼蟲', r: 7, hp: 22, maxHp: 22, speed: 136, dmg: 8, atkRange: 5 };
+}
+
+function evolveEnemy(en) {
+  en.eaten = 0;
+  if (en.stage === 'adult') {
+    // 成體後再次進食滿額：僅增大體型與些許生命，且下次升級所需屍體更多
+    en.growthLv = (en.growthLv || 0) + 1;
+    en.r += 3.2;
+    const addHp = Math.round(en.maxHp * 0.2);
+    en.maxHp += addHp;
+    en.hp = Math.min(en.maxHp, en.hp + addHp);
+    en.eatNeed = 10 + (en.growthLv + 1) * 5;
+    effects.push({ type: 'ring', x: en.x, y: en.y, r: en.r + 22, life: 0.45, maxLife: 0.45, color: '#f59e0b', w: 4, expand: true });
+    spawnFloatText(en.x, en.y - en.r - 14, `巨化 Lv.${en.growthLv}！`, '#fbbf24');
+    return;
+  }
+  const nextStage = en.stage === 'semi' ? 'adult' : 'semi';
+  const nextType = en.type === 'mini' ? 'humanoid' : en.type;
+  const up = createEnemyEntity(nextType, en.x, en.y, nextStage, en.aggro);
+  up.id = en.id;
+  Object.assign(en, up);
+  effects.push({ type: 'ring', x: en.x, y: en.y, r: en.r + 24, life: 0.5, maxLife: 0.5, color: nextStage === 'adult' ? '#e879f9' : '#a3e635', w: 4.5, expand: true });
+  spawnParticles(en.x, en.y, 20, nextStage === 'adult' ? '#e879f9' : '#bef264', 40, 180, 2, 4.5, 0.25, 0.55);
+  spawnFloatText(en.x, en.y - en.r - 16, nextStage === 'adult' ? '🔥 進化為成體！' : '⬆ 進化為半成體！', nextStage === 'adult' ? '#f0abfc' : '#bef264');
 }
 
 function pickRandomEnemyType() {
@@ -3594,10 +3672,18 @@ function spawnEnemy() {
     const mult = Math.pow(2, Math.min(tier - 1, 5));
     const semiCount = 1 * mult;
     const juvCount = 2 * mult;
+    if (tier >= 2) {
+      const adultCount = Math.min(4, Math.max(1, Math.floor(mult / 2)));
+      for (let i = 0; i < adultCount; i++) {
+        const ax = clamp(x + (Math.random() - 0.5) * 95, 30, WORLD.w - 30);
+        const ay = clamp(y + (Math.random() - 0.5) * 95, 30, WORLD.h - 30);
+        enemies.push(createEnemyEntity(pickRandomEnemyType(), ax, ay, 'adult', false));
+      }
+    }
     for (let i = 0; i < semiCount; i++) {
       const sx = clamp(x + (Math.random() - 0.5) * 90, 30, WORLD.w - 30);
       const sy = clamp(y + (Math.random() - 0.5) * 90, 30, WORLD.h - 30);
-      enemies.push(createEnemyEntity(pickRandomEnemyType(), sx, sy, true, false));
+      enemies.push(createEnemyEntity(pickRandomEnemyType(), sx, sy, 'semi', false));
     }
     for (let i = 0; i < juvCount; i++) {
       const jx = clamp(x + (Math.random() - 0.5) * 110, 30, WORLD.w - 30);
@@ -3626,7 +3712,12 @@ function damageEnemy(en, amount, srcId) {
     if (en.armor <= 0 && !en.armorBroken) {
       en.armor = 0;
       en.armorBroken = true;
-      en.speed = en.brokenSpeed || (en.speed * 1.38);
+      if (en.stage === 'adult') {
+        en.breakSurgeT = 1.0;
+        en.speed = 118;
+      } else {
+        en.speed = en.brokenSpeed || (en.speed * 1.38);
+      }
       addShake(3.2, 0.12);
       spawnParticles(en.x, en.y, 18, '#94a3b8', 50, 210, 2, 4.5, 0.25, 0.55);
       effects.push({ type: 'ring', x: en.x, y: en.y, r: en.r + 16, life: 0.28, maxLife: 0.28, color: '#7dd3fc', w: 3.5, expand: true });
@@ -3643,18 +3734,31 @@ function damageEnemy(en, amount, srcId) {
   if (en.hp <= 0 && !en.dead) {
     en.dead = true;
     const isSemi = en.stage === 'semi';
-    const reward = isSemi ? (en.type === 'cluster' ? 28 : 16) : (en.type === 'cluster' ? 15 : 8);
+    const isAdult = en.stage === 'adult';
+    const reward = isAdult ? (en.type === 'cluster' ? 56 : 34) : (isSemi ? (en.type === 'cluster' ? 28 : 16) : (en.type === 'cluster' ? 15 : 8));
     const killer = srcId || (mp.active ? mp.myId : null);
     if (!mp.active || killer === mp.myId) commission += reward;
-    const corpseKey = (isSemi && CORPSE_TYPES[`${en.type}_semi`]) ? `${en.type}_semi` : en.type;
+    const corpseKey = (isAdult && CORPSE_TYPES[`${en.type}_adult`])
+      ? `${en.type}_adult`
+      : ((isSemi && CORPSE_TYPES[`${en.type}_semi`]) ? `${en.type}_semi` : en.type);
     const corpseRot = Math.random() * Math.PI * 2;
     const corpseId = `k_${mp.myId || 'L'}_${worldObjSeq++}`;
     corpses.push({ id: corpseId, x: en.x, y: en.y, rot: corpseRot, type: corpseKey, inTruck: false });
-    if (mp.active) mpSend({ type: 'enemy_dead', eid: en.id, kid: corpseId, x: en.x, y: en.y, key: corpseKey, rot: corpseRot, semi: isSemi ? 1 : 0, reward, killer });
-    spawnParticles(en.x, en.y, isSemi ? 24 : 16, isSemi ? '#a855f7' : '#84cc16', 30, 180, 2, 5, 0.25, 0.6);
+    if (mp.active) mpSend({ type: 'enemy_dead', eid: en.id, kid: corpseId, x: en.x, y: en.y, key: corpseKey, rot: corpseRot, semi: (isSemi || isAdult) ? 1 : 0, reward, killer });
+    spawnParticles(en.x, en.y, isAdult ? 32 : (isSemi ? 24 : 16), isAdult ? '#f43f5e' : (isSemi ? '#a855f7' : '#84cc16'), 30, 190, 2, 5.5, 0.25, 0.65);
 
     if (en.type === 'cluster') {
-      if (isSemi) {
+      if (isAdult) {
+        // 托育-成體死亡：放出 2 隻半成體！
+        const semiTypes = ['humanoid', 'upper', 'lower', 'armored'];
+        for (let i = 0; i < 2; i++) {
+          const st = semiTypes[Math.floor(Math.random() * semiTypes.length)];
+          const sx = clamp(en.x + (Math.random() - 0.5) * 44, 30, WORLD.w - 30);
+          const sy = clamp(en.y + (Math.random() - 0.5) * 44, 30, WORLD.h - 30);
+          enemies.push(createEnemyEntity(st, sx, sy, 'semi', true));
+        }
+        spawnFloatText(en.x, en.y - 24, '孵化半成體！', '#f0abfc');
+      } else if (isSemi) {
         // 托育-半成體死亡：生下的蟲子長大為「幼體」！
         const juvTypes = ['humanoid', 'upper', 'lower', 'armored'];
         for (let i = 0; i < 2; i++) {
@@ -3807,7 +3911,10 @@ function loop(now) {
   worldTick += dt;
 
   if (state === 'playing') update(dt);
-  else if (state === 'traveling') updateTravel(dt);
+  else if (state === 'traveling') { updateTravel(dt); mpNetUpdate(dt); }
+  else if (mp.active && player && vehicle && state !== 'menu' && state !== 'setup' && state !== 'gameover') {
+    mpNetUpdate(dt);
+  }
 
   if (state === 'menu' || state === 'setup') renderMenuBackdrop();
   else if (state === 'traveling') renderTravel();
@@ -3986,18 +4093,9 @@ function update(dt) {
 
   // 駕駛座操控載具：AD 前後行駛、按住 Shift 踩油門加速、WS 上下切換車道（限公路內），開到右側地圖底選路！
   if (player.inVehicle === 'driver') {
-    // 開車途中若有隊友下車或掉隊，車輛立即無法行駛
-    const mpOutside = getMpPlayersOutside();
-    const mpBlocked = mpOutside.length > 0;
-    if (mpBlocked) {
-      vehicle.noGoMsgT = (vehicle.noGoMsgT || 0) - dt;
-      if (vehicle.noGoMsgT <= 0) {
-        showMsg(`還有隊友在車外：${mpOutside.join('、')}，全員上車才能開車`);
-        vehicle.noGoMsgT = 2.5;
-      }
-    }
-    const accel = mpBlocked ? 0 : (keys['d'] ? 1 : 0) - (keys['a'] ? 1 : 0);
-    const laneDir = mpBlocked ? 0 : (keys['s'] ? 1 : 0) - (keys['w'] ? 1 : 0);
+    // 隊友在車外時依然可自由駕駛移動，僅於開到地圖最右側時需全員上車才能換地圖
+    const accel = (keys['d'] ? 1 : 0) - (keys['a'] ? 1 : 0);
+    const laneDir = (keys['s'] ? 1 : 0) - (keys['w'] ? 1 : 0);
     if (vehicle.bogStacks > 0) {
       vehicle.bogTimer -= dt;
       if (vehicle.bogTimer <= 0) {
@@ -4135,7 +4233,7 @@ function update(dt) {
       }
     }
 
-    // 檢查是否開到地圖右側盡頭 → 完全隨機前往下一區域（不連續重複相同區域）！
+    // 檢查是否開到地圖右側盡頭 → 完全隨機前往下一區域（隊友未上車時無法換地圖）
     if (vehicle.x + vehicle.w / 2 >= WORLD.w - 68) {
       vehicle.vx = 0;
       const outsideNow = getMpPlayersOutside();
@@ -4143,10 +4241,12 @@ function update(dt) {
       if (outsideNow.length > 0) {
         vehicle.x = WORLD.w - vehicle.w / 2 - 96;
         player.x = vehicle.x + 76;
-        showMsg(`還有隊友在車外：${outsideNow.join('、')}，全員上車才能出發`);
+        showMsg(`還有隊友在車外：${outsideNow.join('、')}，全員上車才能切換地圖！`);
       } else if (vehicle.fuel >= cost) {
-        const nextLane = pickRandomNextLane();
-        beginTravel(nextLane.id, nextLane.name);
+        if (!mp.travelPendingT || performance.now() > mp.travelPendingT) {
+          const nextLane = pickRandomNextLane();
+          beginTravel(nextLane.id, nextLane.name);
+        }
         return;
       } else {
         vehicle.x = WORLD.w - vehicle.w / 2 - 96;
@@ -4182,13 +4282,19 @@ function update(dt) {
       const len = Math.hypot(dx, dy);
       if (len > 0) {
         const baseSpd = player.speed + getBodySpeedBonus();
-        let spd = player.carrying ? baseSpd * 0.6 : baseSpd;
-        if (!player.carrying && curEq && curEq.id === 'heavyshield') {
-          spd *= 0.52;
+        const isHeavyShield = !player.carrying && curEq && curEq.id === 'heavyshield';
+        const isSprinting = Boolean(keys[' '] && !player.carrying && !isHeavyShield && player.hunger > 2 && player.thirst > 2);
+        let spd = player.carrying ? baseSpd * 0.6 : (isSprinting ? baseSpd * 1.48 : baseSpd);
+        if (isHeavyShield) spd *= 0.52;
+        player.sprinting = isSprinting;
+        if (isSprinting) {
+          player.hunger = Math.max(0, player.hunger - dt * 0.22);
+          player.thirst = Math.max(0, player.thirst - dt * 0.28);
+          if (Math.random() < 0.32) pushParticle({ x: player.x, y: player.y + 8, vx: -(dx / len) * 45, vy: -(dy / len) * 45, r: 2.5, grow: 5, life: 0.26, color: '#a8a29e', shape: 'smoke' });
         }
         player.x += (dx / len) * spd * dt;
         player.y += (dy / len) * spd * dt;
-        player.walkPhase += dt * (spd < 150 ? 6.5 : 12);
+        player.walkPhase += dt * (isSprinting ? 18 : (spd < 150 ? 6.5 : 12));
       }
     }
     player.x = clamp(player.x, player.r, WORLD.w - player.r);
@@ -4315,6 +4421,15 @@ function update(dt) {
         effects.push({ type: 'ring', x: b.tx, y: b.ty, r: b.r, life: 0.36, maxLife: 0.36, color: '#a3e635', w: 3.5, expand: true });
         spawnParticles(b.tx, b.ty, 14, '#bef264', 35, 140, 2, 4.2, 0.25, 0.55);
         acidPools.push({ x: b.tx, y: b.ty, r: b.r * 0.88, life: 3.6, maxLife: 3.6, tick: 0 });
+        if (b.canSplit && Math.random() < 0.65) {
+          for (let k = 0; k < 2; k++) {
+            const sa = Math.random() * Math.PI * 2;
+            const sd = 65 + Math.random() * 60;
+            const stx = clamp(b.tx + Math.cos(sa) * sd, 35, WORLD.w - 35);
+            const sty = clamp(b.ty + Math.sin(sa) * sd, 35, WORLD.h - 35);
+            eBullets.push({ lob: true, sx: b.tx, sy: b.ty, x: b.tx, y: b.ty, tx: stx, ty: sty, t: 0, dur: 0.42, hmax: 38, r: 24, dmg: Math.round(b.dmg * 0.7), canSplit: false });
+          }
+        }
 
         if (!player.inVehicle && dist(b.tx, b.ty, player.x, player.y) < b.r + player.r) {
           damagePlayer(b.dmg, b.sx, b.sy);
@@ -4383,8 +4498,27 @@ function update(dt) {
       enemies.splice(i, 1); continue;
     }
     if (en.ramCd > 0) en.ramCd -= dt;
+    if (en.breakSurgeT > 0) {
+      en.breakSurgeT -= dt;
+      if (en.breakSurgeT <= 0) { en.breakSurgeT = 0; en.speed = en.brokenSpeed || 54; }
+    }
     if (en.stun > 0) { en.stun -= dt; continue; }
     if (en.atkCd > 0) en.atkCd -= dt;
+    // 托育成體存活期間可吐出幼體（最多 3 隻）
+    if (en.type === 'cluster' && en.stage === 'adult' && (en.spitCount || 0) < 3 && en.aggro) {
+      en.spitCd = (en.spitCd || 5.5) - dt;
+      if (en.spitCd <= 0) {
+        en.spitCd = 7.0;
+        en.spitCount = (en.spitCount || 0) + 1;
+        const jPool = ['humanoid', 'upper', 'lower', 'armored'];
+        const jt = jPool[Math.floor(Math.random() * jPool.length)];
+        const sx = clamp(en.x + Math.cos(en.angle) * (en.r + 18), 30, WORLD.w - 30);
+        const sy = clamp(en.y + Math.sin(en.angle) * (en.r + 18), 30, WORLD.h - 30);
+        enemies.push(createEnemyEntity(jt, sx, sy, 'juvenile', true));
+        spawnParticles(sx, sy, 12, '#e879f9', 30, 120, 2, 4, 0.25, 0.5);
+        spawnFloatText(en.x, en.y - en.r - 12, `吐出幼體 (${en.spitCount}/3)`, '#e879f9');
+      }
+    }
 
     // 鐵荊棘判定
     let slow = 1;
@@ -4435,6 +4569,13 @@ function update(dt) {
           const healAmt = Math.round(en.maxHp * 0.35);
           en.hp = Math.min(en.maxHp, en.hp + healAmt);
           en.atkCd = 1.25;
+          if (bestFeeder.stage === 'adult') {
+            const jt = ['humanoid', 'upper', 'lower', 'armored'][Math.floor(Math.random() * 4)];
+            const sx = clamp(bestFeeder.x + (Math.random() - 0.5) * 34, 30, WORLD.w - 30);
+            const sy = clamp(bestFeeder.y + (Math.random() - 0.5) * 34, 30, WORLD.h - 30);
+            enemies.push(createEnemyEntity(jt, sx, sy, 'juvenile', true));
+            spawnFloatText(bestFeeder.x, bestFeeder.y - 26, '招喚幼體！', '#fbbf24');
+          }
           spawnParticles(bestFeeder.x, bestFeeder.y, 10, '#fb923c', 25, 110, 1.8, 3.8, 0.2, 0.45);
           spawnFloatText(en.x, en.y - en.r - 8, `+${healAmt} 回血`, '#4ade80');
           if (bestFeeder.bitesLeft <= 0) {
@@ -4444,6 +4585,36 @@ function update(dt) {
           } else {
             spawnFloatText(bestFeeder.x, bestFeeder.y - 14, `剩 ${bestFeeder.bitesLeft} 口`, '#fed7aa');
           }
+        }
+        continue;
+      }
+    }
+
+    // 場上有地面屍體時敵人會前往吞噬；吃夠 10 具即可長大（成體後繼續巨化需更多屍體）
+    if ((!en.dashT || en.dashT <= 0) && (!en.telegraph || en.telegraph <= 0) && (!en.charge || en.charge <= 0) && corpses.length > 0) {
+      let bestC = null, bestCIdx = -1, bestCD = 340;
+      for (let ci = 0; ci < corpses.length; ci++) {
+        const c = corpses[ci];
+        if (c.inTruck) continue;
+        const cd = dist(en.x, en.y, c.x, c.y);
+        if (cd < bestCD) { bestCD = cd; bestC = c; bestCIdx = ci; }
+      }
+      if (bestC) {
+        const ca = Math.atan2(bestC.y - en.y, bestC.x - en.x);
+        en.angle = ca;
+        if (bestCD > en.r + 14) {
+          en.x = clamp(en.x + Math.cos(ca) * en.speed * slow * dt, 30, WORLD.w - 30);
+          en.y = clamp(en.y + Math.sin(ca) * en.speed * slow * dt, 30, WORLD.h - 30);
+          en.legPhase += dt * 14;
+          carRects.forEach(r => { if (!r.car.destroyed) pushCircleOutOfRect(en, r.x, r.y, r.w, r.h); });
+        } else {
+          const eatenC = corpses.splice(bestCIdx, 1)[0];
+          if (mp.active && eatenC.id) mpSend({ type: 'world_op', op: { kind: 'corpse_remove', kid: eatenC.id } });
+          en.eaten = (en.eaten || 0) + 1;
+          en.hp = Math.min(en.maxHp, en.hp + Math.round(en.maxHp * 0.12));
+          spawnParticles(bestC.x, bestC.y, 10, '#84cc16', 25, 110, 2, 4, 0.2, 0.45);
+          spawnFloatText(en.x, en.y - en.r - 8, `吞噬 (${en.eaten}/${en.eatNeed || 10})`, '#bef264');
+          if (en.eaten >= (en.eatNeed || 10)) evolveEnemy(en);
         }
         continue;
       }
@@ -4484,13 +4655,20 @@ function update(dt) {
     const angToTarget = Math.atan2(target.y - en.y, target.x - en.x);
     en.angle = angToTarget;
 
-    // 衝擊／衝鋒異蟲：前搖警戒 + 高速衝鋒（半成體體型更大、衝鋒範圍與傷害更高）
+    // 衝擊／衝鋒／衝刺成體異蟲：前搖警戒 + 高速衝鋒（成體可連續衝撞兩次！）
     if (en.type === 'lower') {
       const isSemi = en.stage === 'semi';
-      const dashSpd = isSemi ? 485 : 420;
+      const isAdult = en.stage === 'adult';
+      const dashSpd = isAdult ? 550 : (isSemi ? 485 : 420);
       const splashR = en.dashSplash || 6;
       if (en.dashT > 0) {
         en.dashT -= dt;
+        if (en.dashT <= 0 && en.dashChains > 0) {
+          en.dashChains--;
+          en.telegraph = 0.42;
+          en.dashAng = Math.atan2(target.y - en.y, target.x - en.x);
+          continue;
+        }
         en.x += Math.cos(en.dashAng) * dashSpd * dt;
         en.y += Math.sin(en.dashAng) * dashSpd * dt;
         en.legPhase += dt * 24;
@@ -4517,19 +4695,21 @@ function update(dt) {
       }
       if (en.telegraph > 0) {
         en.telegraph -= dt;
-        if (en.telegraph <= 0) { en.dashT = isSemi ? 0.52 : 0.42; en.atkCd = isSemi ? 2.7 : 3.0; }
+        if (en.telegraph <= 0) { en.dashT = isAdult ? 0.54 : (isSemi ? 0.52 : 0.42); en.atkCd = isAdult ? 2.5 : (isSemi ? 2.7 : 3.0); }
         continue;
       }
       if (dTarget < (en.chargeRange || 270) && en.atkCd <= 0) {
-        en.telegraph = 0.85;
+        en.telegraph = 0.82;
         en.dashAng = angToTarget;
+        en.dashChains = isAdult ? 1 : 0; // 成體連續衝撞兩次
         continue;
       }
     }
 
-    // 毒酸異蟲：蓄力瞄準 + 拋物線連射投射（半成體連續投射 3 發，非散彈！）
+    // 毒酸異蟲：蓄力瞄準 + 拋物線連射投射（成體毒彈落地機率再次分裂投出！）
     if (en.type === 'upper') {
-      const isSemi = en.stage === 'semi';
+      const isSemi = en.stage === 'semi' || en.stage === 'adult';
+      const isAdultUpper = en.stage === 'adult';
       if (en.burstLeft > 0) {
         en.burstCd -= dt;
         if (en.burstCd <= 0) {
@@ -4542,8 +4722,9 @@ function update(dt) {
             tx, ty, t: 0,
             dur: clamp(dLob / 310, 0.46, 1.12),
             hmax: Math.min(72, 26 + dLob * 0.16),
-            r: isSemi ? 32 : 28,
-            dmg: en.dmg
+            r: isAdultUpper ? 36 : (isSemi ? 32 : 28),
+            dmg: en.dmg,
+            canSplit: isAdultUpper
           });
           if (mpIsHost()) mpSend({ type: 'ebullet', b: { sx: en.x, sy: en.y, tx, ty, dur: clamp(dLob / 310, 0.46, 1.12), hmax: Math.min(72, 26 + dLob * 0.16), r: isSemi ? 32 : 28, dmg: en.dmg } });
           en.burstLeft--;
@@ -4733,13 +4914,17 @@ function beginTravel(laneId, laneName, fromRemote = false) {
   if (!fromRemote) {
     const outsideNow = getMpPlayersOutside();
     if (outsideNow.length > 0) {
-      showMsg(`還有隊友在車外：${outsideNow.join('、')}，全員上車才能出發`);
+      showMsg(`還有隊友在車外：${outsideNow.join('、')}，全員上車才能切換地圖！`);
       return;
     }
   }
   if (mp.active && !fromRemote) {
+    // 多人模式一律等待伺服器廣播 travel_sync 才同步換區，絕不單方面偷跑造成區段分裂
+    mp.travelPendingT = performance.now() + 1800;
     mpSend({ type: 'travel_sync', laneId, laneName, round: round + 1 });
+    return;
   }
+  mp.travelPendingT = 0;
   document.getElementById('lane-screen').classList.add('hidden');
   const fuelCost = getTravelFuelCost();
   vehicle.fuel = Math.max(0, vehicle.fuel - fuelCost);
@@ -5411,7 +5596,36 @@ function updateHelperDrone(dt) {
   dr.y += (ty - dr.y) * Math.min(1, dt * 6.5);
 }
 
+function drawOneDrone(dx, dy, carryingType, isRemote) {
+  ctx.save();
+  ctx.translate(dx, dy);
+  ctx.fillStyle = 'rgba(0,0,0,0.28)';
+  ctx.beginPath(); ctx.ellipse(2, 10, 9, 4, 0, 0, Math.PI * 2); ctx.fill();
+  if (carryingType) {
+    const cm = CORPSE_TYPES[carryingType] || CORPSE_TYPES.humanoid;
+    ctx.fillStyle = cm.shell; ctx.strokeStyle = cm.accent; ctx.lineWidth = 1.3;
+    ctx.beginPath(); ctx.ellipse(0, 7, 7, 5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  }
+  ctx.strokeStyle = '#64748b'; ctx.lineWidth = 1.8;
+  ctx.beginPath(); ctx.moveTo(-9, -9); ctx.lineTo(9, 9); ctx.moveTo(9, -9); ctx.lineTo(-9, 9); ctx.stroke();
+  ctx.fillStyle = `rgba(56,189,248,${0.4 + 0.25 * Math.sin(worldTick * 42)})`;
+  for (const [ox, oy] of [[-9, -9], [9, -9], [-9, 9], [9, 9]]) {
+    ctx.beginPath(); ctx.arc(ox, oy, 3.8, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.fillStyle = '#0f172a'; ctx.strokeStyle = isRemote ? '#7dd3fc' : '#38bdf8'; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.arc(0, 0, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = carryingType ? '#a3e635' : '#38bdf8';
+  ctx.beginPath(); ctx.arc(0, 0, 2.2, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
 function drawHelperDrone() {
+  if (mp.active && mp.remotePlayers.size > 0) {
+    mp.remotePlayers.forEach(rp => {
+      if ((rp.rd && rp.rd !== round) || (rp.ln && rp.ln !== currentLane.id)) return;
+      if (rp.hd) drawOneDrone(rp.hd[0], rp.hd[1], rp.hd[2] || null, true);
+    });
+  }
   if (!player || !player.helperDrone) return;
   const dr = player.helperDrone;
   ctx.save();
@@ -5436,6 +5650,53 @@ function drawHelperDrone() {
   ctx.fillStyle = dr.carrying ? '#a3e635' : '#38bdf8';
   ctx.beginPath(); ctx.arc(0, 0, 2.2, 0, Math.PI * 2); ctx.fill();
   ctx.restore();
+}
+
+window.openSlaveOverview = function() {
+  if (!player) return;
+  state = 'slave_overview';
+  setUiCursor(true);
+  document.getElementById('slave-overview-screen').classList.remove('hidden');
+  renderSlaveOverview();
+};
+
+window.closeSlaveOverview = function() {
+  document.getElementById('slave-overview-screen').classList.add('hidden');
+  state = 'playing';
+  setUiCursor(false);
+  updateHUD();
+};
+
+window.remoteOpenSlave = function(slaveId) {
+  const s = slaves.find(x => x.id === slaveId);
+  if (!s) return;
+  document.getElementById('slave-overview-screen').classList.add('hidden');
+  openSlaveScreen(s);
+};
+
+function renderSlaveOverview() {
+  const box = document.getElementById('slave-overview-body');
+  if (!box) return;
+  if (!slaves || slaves.length === 0) {
+    box.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:#94a3b8;padding:24px;">目前尚未擁有任何奴隸，請前往地下黑市「奴隸商店」購買！</div>';
+    return;
+  }
+  const orderMap = { scavenge: '🪲 檢屍體', guard: '🛡 駐守車廂', hunt: '⚔ 獵殺敵人', idle: '⏸ 待命' };
+  box.innerHTML = slaves.map(s => `
+    <div class="shop-card" style="border-color:#a78bfa;">
+      <div>
+        <div style="font-weight:800;font-size:14px;color:#ddd6fe;">⛓ ${s.name} <span style="font-size:11px;color:#38bdf8;">[${orderMap[s.order] || s.order}]</span></div>
+        <div class="sub" style="font-family:'JetBrains Mono',monospace;line-height:1.55;">
+          生命：${Math.ceil(s.hp)}/${s.maxHp} ｜ 飢/渴：${Math.ceil(s.hunger)}/${Math.ceil(s.thirst)}<br>
+          武器：${s.eq ? s.eq.name : '無'} ｜ 道具：${(s.items || []).length} 件<br>
+          計時：${s.orderDuration > 0 ? Math.ceil(s.orderTimer) + '秒' : '無限'}
+        </div>
+      </div>
+      <div class="shop-card-actions">
+        <button class="vp-btn go" onclick="remoteOpenSlave(${s.id})">🎛 遠程開啟指揮頁面</button>
+      </div>
+    </div>
+  `).join('');
 }
 
 window.openSlaveScreen = function(slave) {
@@ -5582,13 +5843,17 @@ function slaveAttackEnemy(s, target) {
     s.eq.curCd = (s.eq.cd * getEqCdMult(s.eq)) * 1.15;
     const spd = id === 'sniper' ? 1400 : (id === 'rocket' ? 520 : 720);
     const dmg = (id === 'rocket' ? 105 : (id === 'sniper' ? 80 : (id === 'rifle' ? 22 : (id === 'smg' ? 13 : 20)))) * dm;
+    const sx = s.x + Math.cos(ang) * 18, sy = s.y + Math.sin(ang) * 18;
+    const svx = Math.cos(ang) * spd, svy = Math.sin(ang) * spd;
     bullets.push({
-      x: s.x + Math.cos(ang) * 18, y: s.y + Math.sin(ang) * 18,
-      px: s.x, py: s.y, sx: s.x, sy: s.y,
-      k: id, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd,
+      x: sx, y: sy, px: s.x, py: s.y, sx: s.x, sy: s.y,
+      k: id, vx: svx, vy: svy,
       dmg, life: 1.1, pierce: id === 'sniper' ? 3 : 1, hitSet: id === 'sniper' ? new Set() : null,
       explosive: id === 'rocket', splashR: 115
     });
+    s.muzzleFlash = 0.08;
+    s.recoil = Math.min(8, (s.recoil || 0) + (id === 'sniper' || id === 'rocket' ? 6 : 3));
+    if (mp.active) mpSend({ type: 'action_event', event: { kind: 'shot', x: sx, y: sy, vx: svx, vy: svy, gun: id, dmg } });
   } else if (id === 'medkit') {
     if (s.hp < s.maxHp * 0.75) {
       s.eq.curCd = 2.5;
@@ -5598,6 +5863,8 @@ function slaveAttackEnemy(s, target) {
   } else {
     // 近戰武器
     s.eq.curCd = (s.eq.cd * getEqCdMult(s.eq)) * 1.1;
+    const sd = SWING_DEF[id];
+    if (sd) { s.swingDir = -(s.swingDir || 1); s.swing = { id, t: sd.dur, dur: sd.dur, dir: s.swingDir }; }
     const reach = (id === 'hammer' || id === 'poleaxe' || id === 'spear') ? 86 : 56;
     const dmg = (id === 'hammer' ? 68 : (id === 'poleaxe' ? 54 : (id === 'spear' ? 42 : (id === 'fireaxe' ? 32 : 20)))) * dm;
     effects.push({ type: 'arc', x: s.x, y: s.y, ang, r: reach * 0.75, spread: 1.2, life: 0.2, maxLife: 0.2, color: '#ddd6fe', w: 4 });
@@ -5616,11 +5883,13 @@ function slaveAutoUseItems(s, nearestEn) {
     if (it.curCd > 0) continue;
     if (it.id === 'grenade' && d < 280 && d > 85) {
       thrown.push({ kind: 'grenade', sx: s.x, sy: s.y, tx: nearestEn.x, ty: nearestEn.y, t: 0, dur: 0.42, spin: 10, hmax: 34 });
+      if (mp.active) mpSend({ type: 'action_event', event: { kind: 'throw', tKind: 'grenade', sx: s.x, sy: s.y, tx: nearestEn.x, ty: nearestEn.y, dur: 0.42, spin: 10, hmax: 34 } });
       it.curCd = 3.0; s.itemCd = 1.6;
       if (it.curCharges !== null) { it.curCharges--; if (it.curCharges <= 0) s.items.splice(i, 1); }
       return;
     } else if (it.id === 'shock' && d < 250) {
       thrown.push({ kind: 'shock', sx: s.x, sy: s.y, tx: nearestEn.x, ty: nearestEn.y, t: 0, dur: 0.36, spin: 10, hmax: 28 });
+      if (mp.active) mpSend({ type: 'action_event', event: { kind: 'throw', tKind: 'shock', sx: s.x, sy: s.y, tx: nearestEn.x, ty: nearestEn.y, dur: 0.36, spin: 10, hmax: 28 } });
       it.curCd = 6.0; s.itemCd = 1.6;
       return;
     } else if (it.id === 'thorns' && d < 140) {
@@ -5645,6 +5914,9 @@ function updateSlaves(dt) {
       continue;
     }
     if (s.eq && s.eq.curCd > 0) s.eq.curCd = Math.max(0, s.eq.curCd - dt);
+    if (s.muzzleFlash > 0) s.muzzleFlash = Math.max(0, s.muzzleFlash - dt);
+    if (s.recoil > 0) s.recoil = Math.max(0, s.recoil - dt * 28);
+    if (s.swing && s.swing.t > 0) s.swing.t -= dt;
     if (s.itemCd > 0) s.itemCd = Math.max(0, s.itemCd - dt);
     (s.items || []).forEach(it => { if (it.curCd > 0) it.curCd = Math.max(0, it.curCd - dt); });
 
@@ -5812,45 +6084,56 @@ function updateSlaves(dt) {
   }
 }
 
-function drawSlaves() {
-  if (!slaves || slaves.length === 0) return;
+function drawOneSlave(sx, sy, ang, s, isRemote) {
   const tagMap = { scavenge: '檢屍', guard: '駐守', hunt: '獵殺', idle: '待命' };
-  slaves.forEach(s => {
-    ctx.save();
-    ctx.translate(s.x, s.y);
-    ctx.rotate(s.angle);
-    // 身體與防彈肩甲
-    ctx.fillStyle = s.color || '#94a3b8';
-    ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 1.6;
-    ctx.beginPath(); ctx.ellipse(0, 0, 9.5, 11.2, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    // 頭盔與紫色識別環
-    ctx.fillStyle = '#334155';
-    ctx.beginPath(); ctx.arc(1, 0, 6.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.strokeStyle = '#a78bfa'; ctx.lineWidth = 1.6;
-    ctx.beginPath(); ctx.arc(1, 0, 7.6, 0, Math.PI * 2); ctx.stroke();
-    // 搬運中的屍體或武器指示
-    if (s.carrying) {
-      const cm = CORPSE_TYPES[s.carrying.type] || CORPSE_TYPES.humanoid;
-      ctx.fillStyle = cm.shell; ctx.strokeStyle = cm.accent; ctx.lineWidth = 1.2;
-      ctx.beginPath(); ctx.ellipse(13, 0, 6.5, 9, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    } else if (s.eq) {
-      ctx.fillStyle = '#cbd5e1';
-      ctx.fillRect(8, -1.8, 13, 3.6);
-    }
-    ctx.restore();
+  const eqId = (s.eq && s.eq.id) || s.eqId || 'pistol';
+  const def = EQUIPMENTS.find(e => e.id === eqId) || EQUIPMENTS[0];
+  const v = s._view || (s._view = { r: 13.5, aimHit: null, throwT: 0, throwKind: null, eqIdx: 0, eqs: [{ id: 'pistol', cat: '槍枝', reloading: 0, ammo: 1, magSize: 1, reloadTime: 1 }], swing: null, swingDir: 1 });
+  const eq = v.eqs[0];
+  if (eq.id !== eqId) { eq.id = eqId; eq.cat = def.cat; eq.reloadTime = def.reloadTime || 1; eq.magSize = def.magSize || 1; eq.ammo = eq.magSize; }
+  v.x = sx; v.y = sy; v.angle = ang;
+  v.walkPhase = s.walkPhase || 0;
+  v.cls = { color: isRemote ? '#38bdf8' : '#a78bfa', match: '' };
+  v.color = s.color || '#94a3b8';
+  v.inVehicle = s.inVehicle || null;
+  v.carrying = s.carrying || null;
+  v.dashTime = 0;
+  v.muzzleFlash = s.muzzleFlash || 0;
+  v.recoil = s.recoil || 0;
+  v.bashTime = 0; v.blockT = 0; v.useT = 0;
+  v.swing = (s.swing && s.swing.t > 0) ? s.swing : null;
+  v.swingDir = s.swingDir || 1;
+  drawPlayer(v);
 
-    // 頭頂名稱、血條與 [F] 提示
-    const near = player && !player.downed && dist(player.x, player.y, s.x, s.y) < 54;
-    ctx.save();
-    ctx.font = '700 9.5px "Inter", "Microsoft JhengHei"';
-    ctx.textAlign = 'center';
-    ctx.fillStyle = near ? '#fef08a' : '#ddd6fe';
-    ctx.fillText(near ? `[F] 指揮 ${s.name}` : `${s.name} [${tagMap[s.order] || ''}]`, s.x, s.y - 21);
-    const pct = Math.max(0, s.hp / s.maxHp);
-    ctx.fillStyle = 'rgba(15,23,42,0.85)'; ctx.fillRect(s.x - 14, s.y - 17, 28, 3.5);
-    ctx.fillStyle = '#a78bfa'; ctx.fillRect(s.x - 14, s.y - 17, 28 * pct, 3.5);
-    ctx.restore();
-  });
+  const near = !isRemote && player && !player.downed && dist(player.x, player.y, sx, sy) < 54;
+  ctx.save();
+  ctx.font = '700 9.5px "Inter", "Microsoft JhengHei"';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = near ? '#fef08a' : (isRemote ? '#bae6fd' : '#ddd6fe');
+  const label = isRemote
+    ? `${s.ownerName}的${s.name} [${tagMap[s.order] || ''}]`
+    : (near ? `[F] 指揮 ${s.name}` : `${s.name} [${tagMap[s.order] || ''}]`);
+  ctx.fillText(label, sx, sy - 21);
+  const pct = Math.max(0, Math.min(1, (s.hp || 0) / (s.maxHp || 100)));
+  ctx.fillStyle = 'rgba(15,23,42,0.85)'; ctx.fillRect(sx - 14, sy - 17, 28, 3.5);
+  ctx.fillStyle = isRemote ? '#38bdf8' : '#a78bfa'; ctx.fillRect(sx - 14, sy - 17, 28 * pct, 3.5);
+  ctx.restore();
+}
+
+function drawSlaves() {
+  if (slaves && slaves.length > 0) {
+    slaves.forEach(s => drawOneSlave(s.x, s.y, s.angle || 0, s, false));
+  }
+  if (mp.active && mp.remotePlayers.size > 0) {
+    mp.remotePlayers.forEach(rp => {
+      if ((rp.rd && rp.rd !== round) || (rp.ln && rp.ln !== currentLane.id)) return;
+      if (!rp.remoteSlaves || rp.remoteSlaves.size === 0) return;
+      rp.remoteSlaves.forEach(rs => {
+        if (rs.hp <= 0) return;
+        drawOneSlave(rs.rx, rs.ry, rs.ra || 0, rs, true);
+      });
+    });
+  }
 }
 
 // ================= 汽車改裝鋪操作函式 =================
@@ -6676,20 +6959,28 @@ function mpBuildEnemySnapshot() {
     if (en.dead) continue;
     if (en.id == null) en.id = nextEnemyId++;
     list.push([
-      en.id, Math.max(0, MP_ENEMY_TYPES.indexOf(en.type)), en.stage === 'semi' ? 1 : 0,
+      en.id, Math.max(0, MP_ENEMY_TYPES.indexOf(en.type)), en.stage === 'adult' ? 2 : (en.stage === 'semi' ? 1 : 0),
       r1(en.x), r1(en.y), Math.round((en.angle || 0) * 100) / 100,
       r1(en.hp), r1(en.maxHp), en.armor > 0 ? r1(en.armor) : (en.maxArmor ? 0 : -1),
       Math.round((en.stun || 0) * 100) / 100, en.aggro ? 1 : 0,
       Math.round((en.telegraph || 0) * 100) / 100, Math.round((en.charge || 0) * 100) / 100,
-      Math.round((en.dashT || 0) * 100) / 100, en.burstLeft || 0, en.bitesLeft || 0
+      Math.round((en.dashT || 0) * 100) / 100, en.burstLeft || 0, en.bitesLeft || 0, en.growthLv || 0
     ]);
   }
   return list;
 }
 
 function mpApplyEnemySnapshot(msg) {
-  if (!vehicle || state !== 'playing') return;
-  if (msg.rd !== round || msg.ln !== currentLane.id) return;   // 區域已切換，忽略舊資料
+  if (!vehicle || !player || state === 'menu' || state === 'setup' || state === 'traveling') return;
+  if (msg.rd !== round || msg.ln !== currentLane.id) {
+    // 偵測到雙方區段／地圖不同步，自動向房主請求完整快照自我修復！
+    const now = performance.now();
+    if (!mp.lastResyncReq || now - mp.lastResyncReq > 1500) {
+      mp.lastResyncReq = now;
+      mpSend({ type: 'request_world_sync' });
+    }
+    return;
+  }
   const byId = new Map();
   enemies.forEach(e => byId.set(e.id, e));
   const seen = new Set();
@@ -6698,7 +6989,7 @@ function mpApplyEnemySnapshot(msg) {
     seen.add(id);
     let en = byId.get(id);
     if (!en) {
-      en = createEnemyEntity(MP_ENEMY_TYPES[a[1]] || 'humanoid', a[3], a[4], a[2] === 1, !!a[10]);
+      en = createEnemyEntity(MP_ENEMY_TYPES[a[1]] || 'humanoid', a[3], a[4], a[2] === 2 ? 'adult' : (a[2] === 1 ? 'semi' : 'juvenile'), !!a[10]);
       en.id = id;
       en.nx = a[3]; en.ny = a[4]; en.na = a[5];
       enemies.push(en);
@@ -6709,6 +7000,7 @@ function mpApplyEnemySnapshot(msg) {
     en.stun = a[9]; en.aggro = !!a[10];
     en.telegraph = a[11]; en.charge = a[12]; en.dashT = a[13]; en.burstLeft = a[14];
     if (en.bitesLeft !== undefined) en.bitesLeft = a[15];
+    if (a[16] !== undefined) en.growthLv = a[16];
   }
   enemies.forEach(e => { if (!seen.has(e.id)) e.dead = true; });
   // 載具血量由房主結算
@@ -6740,11 +7032,11 @@ function mpUpdateRemoteView(rp, dt) {
   v.dashTime = rp.dsh ? 0.1 : 0;
   v.bugDashTime = rp.bd ? 0.1 : 0;
   v.bugShield = rp.bs || 0;
-  v.muzzleFlash = rp.mf ? 0.05 : 0;
-  v.recoil = rp.rc || 0;
-  v.bashTime = rp.bt ? 0.2 : 0;
-  v.blockT = rp.bl ? 0.15 : 0;
-  v.useT = rp.ut ? 0.3 : 0;
+  v.muzzleFlash = rp.mf ? 0.07 : Math.max(0, (v.muzzleFlash || 0) - dt);
+  v.recoil = rp.rc ? Math.max(rp.rc, v.recoil || 0) : Math.max(0, (v.recoil || 0) - dt * 28);
+  v.bashTime = rp.bt ? 0.22 : Math.max(0, (v.bashTime || 0) - dt);
+  v.blockT = rp.bl ? 0.15 : Math.max(0, (v.blockT || 0) - dt);
+  v.useT = rp.ut ? 0.35 : Math.max(0, (v.useT || 0) - dt);
   v.swingDir = rp.sd || 1;
   if (v.throwT > 0) v.throwT = Math.max(0, v.throwT - dt);
   if (rp.sw) {
@@ -6791,8 +7083,17 @@ function applyMpVehicleData(d) {
   if (Array.isArray(d.cars) && d.cars.length > 0) {
     const oldMap = new Map();
     vehicle.cars.forEach(c => c.facilities.forEach(f => { if (f.grid) oldMap.set(f.id, f.grid); }));
-    vehicle.cars = d.cars.map((c, idx) => {
-      const facs = (c.facilities || []).map(f => {
+    // 依車廂編號去重，並嚴格確保僅第 0 節為主車廂（防止任何情況下出現兩輛卡車或車廂複製）
+    const seenIds = new Set();
+    const cleanCars = [];
+    for (const c of d.cars) {
+      const cid = c && c.id ? c.id : (cleanCars.length + 1);
+      if (seenIds.has(cid)) continue;
+      seenIds.add(cid);
+      cleanCars.push(c);
+    }
+    vehicle.cars = cleanCars.map((c, idx) => {
+      const facs = (c.facilities || []).slice(0, MAX_FACILITIES_PER_CAR).map(f => {
         const nf = { id: f.id, type: f.type, name: f.name, slot: f.slot };
         if (f.type === 'storage') {
           const g = oldMap.get(f.id) || createGrid(STO_COLS, STO_ROWS);
@@ -6804,7 +7105,11 @@ function applyMpVehicleData(d) {
         return nf;
       });
       return {
-        id: c.id, name: c.name, isMain: !!c.isMain, w: c.w, h: c.h,
+        id: idx + 1,
+        name: idx === 0 ? '1號主車廂' : `${idx + 1}號拖掛車廂`,
+        isMain: idx === 0,
+        w: idx === 0 ? 256 : TRAILER_W,
+        h: 116,
         hp: c.hp, maxHp: c.maxHp, armorLv: c.armorLv || 0, destroyed: !!c.destroyed,
         facilities: facs
       };
@@ -6871,9 +7176,9 @@ function applyMpWorldSnapshot(snap) {
   if (Array.isArray(snap.enemies)) {
     mpApplyEnemySnapshot({ rd: round, ln: currentLane.id, e: snap.enemies, cars: [] });
   }
-  // 讓中途加入的玩家直接進入車廂後方安全位置會合
+  // 確保玩家與卡車位於同一區段並置於車廂內安全會合
   player.inVehicle = 'rear';
-  player.x = vehicle.x - 10;
+  player.x = vehicle.x - 36;
   player.y = vehicle.y + 18;
   updateHUD();
   showMsg(`已同步戰局：第 ${round} 區段（${currentLane.name}）`);
@@ -6899,16 +7204,14 @@ function mpNetUpdate(dt) {
     }
   }
 
-  // 平滑隊友位置與面向（車內隊友改以車體相對座標錨定，移動時絕不飄移脫節）
-  const nowMs = performance.now();
+  // 平滑隊友位置與面向（車內隊友改以車體相對座標錨定，移動時絕不飄移脫節；不再因超時誤刪隊友）
   const kPos = Math.min(1, dt * 16), kAng = Math.min(1, dt * 22);
   mp.remotePlayers.forEach((rp, id) => {
-    if (nowMs - (rp.lastSeen || 0) > 8500) { mp.remotePlayers.delete(id); return; }
     let tx = rp.x, ty = rp.y;
     if (rp.inVehicle === 'driver') {
       tx = vehicle.x + 76; ty = vehicle.y - 16;
-    } else if (rp.inVehicle === 'rear' && (rp.ox !== undefined || rp.oy !== undefined)) {
-      tx = vehicle.x + (rp.ox || -10); ty = vehicle.y + (rp.oy || 18);
+    } else if (rp.inVehicle === 'rear' && typeof rp.ox === 'number' && typeof rp.oy === 'number') {
+      tx = vehicle.x + rp.ox; ty = vehicle.y + rp.oy;
     }
     if (rp.rx === undefined) { rp.rx = tx; rp.ry = ty; rp.ra = rp.angle || 0; }
     if (rp.inVehicle === 'driver') { rp.rx = tx; rp.ry = ty; }
@@ -6916,6 +7219,33 @@ function mpNetUpdate(dt) {
     else { rp.rx += (tx - rp.rx) * kPos; rp.ry += (ty - rp.ry) * kPos; }
     rp.ra = netAngLerp(rp.ra, rp.angle || 0, kAng);
     mpUpdateRemoteView(rp, dt);
+    // 平滑隊友的奴隸位置（車內奴隸以車體相對座標錨定，移動不飄移）
+    const slMap = rp.remoteSlaves || (rp.remoteSlaves = new Map());
+    const seenSl = new Set();
+    for (const a of (rp.sl || [])) {
+      const sid = a[0];
+      seenSl.add(sid);
+      const inVeh = a[11] === 1;
+      const stx = inVeh ? (vehicle.x + a[12]) : a[2];
+      const sty = inVeh ? (vehicle.y + a[13]) : a[3];
+      let rs = slMap.get(sid);
+      if (!rs) {
+        rs = { id: sid, rx: stx, ry: sty, ra: a[4] };
+        slMap.set(sid, rs);
+      }
+      if (Math.abs(stx - rs.rx) + Math.abs(sty - rs.ry) > 320) { rs.rx = stx; rs.ry = sty; }
+      else {
+        const md = Math.hypot(stx - rs.rx, sty - rs.ry);
+        if (md > 1.5) rs.walkPhase = (rs.walkPhase || 0) + dt * 11;
+        rs.rx += (stx - rs.rx) * kPos; rs.ry += (sty - rs.ry) * kPos;
+      }
+      rs.ra = netAngLerp(rs.ra, a[4], kAng);
+      rs.name = a[1]; rs.hp = a[5]; rs.maxHp = a[6]; rs.order = a[7];
+      rs.carrying = a[8] ? { type: a[8] } : null;
+      rs.eqId = a[9]; rs.color = a[10] || '#94a3b8'; rs.inVehicle = inVeh ? 'rear' : null;
+      rs.ownerName = rp.name || '隊友';
+    }
+    slMap.forEach((_, sid) => { if (!seenSl.has(sid)) slMap.delete(sid); });
   });
 
   // 20Hz：自身狀態；載具由「駕駛」（無駕駛時為房主）廣播
@@ -6943,7 +7273,15 @@ function mpNetUpdate(dt) {
         sw: (player.swing && player.swing.t > 0) ? [player.swing.id, Math.round(player.swing.t * 1000) / 1000, Math.round(player.swing.dur * 1000) / 1000, player.swing.dir] : null,
         sd: player.swingDir || 1,
         bt: player.bashTime > 0 ? 1 : 0, bl: player.blockT > 0 ? 1 : 0, ut: player.useT > 0 ? 1 : 0,
-        dsh: player.dashTime > 0 ? 1 : 0
+        dsh: player.dashTime > 0 ? 1 : 0,
+        hd: player.helperDrone ? [Math.round(player.helperDrone.x), Math.round(player.helperDrone.y), player.helperDrone.carrying ? player.helperDrone.carrying.type : ''] : null,
+        sl: slaves.map(s => [
+          s.id, s.name, Math.round(s.x), Math.round(s.y), Math.round((s.angle || 0) * 100) / 100,
+          Math.ceil(s.hp), s.maxHp, s.order, s.carrying ? s.carrying.type : '', s.eq ? s.eq.id : '',
+          s.color || '#94a3b8', s.inVehicle ? 1 : 0,
+          s.inVehicle ? Math.round((s.x - vehicle.x) * 10) / 10 : 0,
+          s.inVehicle ? Math.round((s.y - vehicle.y) * 10) / 10 : 0
+        ])
       }
     });
     if (iAmDriver || (!mp.driverId && mpIsHost())) {
@@ -6959,8 +7297,8 @@ function mpNetUpdate(dt) {
     }
   }
 
-  // 房主：~12Hz 廣播敵人快照與載具血量
-  if (mpIsHost() && state === 'playing') {
+  // 房主：~12Hz 廣播敵人快照與載具血量（開啟背包／商店／奴隸介面時也持續同步不中斷）
+  if (mpIsHost() && state !== 'menu' && state !== 'setup' && state !== 'traveling' && state !== 'gameover') {
     mp.enemyAccum = (mp.enemyAccum || 0) + dt;
     if (mp.enemyAccum >= 0.08) {
       mp.enemyAccum = 0;
@@ -7119,7 +7457,13 @@ function handleMpMessage(msg) {
   } else if (msg.type === 'player_state') {
     const prevRp = mp.remotePlayers.get(msg.id);
     const nrp = { id: msg.id, name: msg.name, ...msg.state, lastSeen: performance.now() };
-    if (prevRp && prevRp.rx !== undefined) { nrp.rx = prevRp.rx; nrp.ry = prevRp.ry; nrp.ra = prevRp.ra; nrp.proxy = prevRp.proxy; nrp.view = prevRp.view; }
+    if (prevRp && prevRp.rx !== undefined) {
+      nrp.rx = prevRp.rx; nrp.ry = prevRp.ry; nrp.ra = prevRp.ra;
+      nrp.proxy = prevRp.proxy; nrp.view = prevRp.view; nrp.remoteSlaves = prevRp.remoteSlaves;
+    } else {
+      nrp.rx = nrp.x; nrp.ry = nrp.y; nrp.ra = nrp.angle || 0;
+      mpUpdateRemoteView(nrp, 0);
+    }
     mp.remotePlayers.set(msg.id, nrp);
   } else if (msg.type === 'vehicle_sync' && vehicle && player && player.inVehicle !== 'driver') {
     vehicle.netX = msg.vehicle.x;
@@ -7133,7 +7477,7 @@ function handleMpMessage(msg) {
     if (gasStation && typeof msg.vehicle.fuelReserve === 'number') gasStation.fuelReserve = msg.vehicle.fuelReserve;
   } else if (msg.type === 'vehicle_full_sync' && vehicle) {
     applyMpVehicleData(msg.data);
-  } else if (msg.type === 'world_op' && state === 'playing') {
+  } else if (msg.type === 'world_op' && vehicle && state !== 'menu' && state !== 'setup') {
     const op = msg.op;
     if (op.kind === 'crate_remove') {
       const idx = crates.findIndex(c => c.id === op.cid);
@@ -7150,53 +7494,115 @@ function handleMpMessage(msg) {
         corpses.push(nc);
       }
     }
-  } else if (msg.type === 'action_event' && state === 'playing') {
+  } else if (msg.type === 'action_event' && vehicle && state !== 'menu' && state !== 'setup') {
     const ev = msg.event;
+    const rp = mp.remotePlayers.get(msg.id);
     if (ev && ev.kind === 'shot') {
       const rPierce = ev.gun === 'sniper' ? 3 : 1;
       bullets.push({ x: ev.x, y: ev.y, px: ev.x, py: ev.y, sx: ev.x, sy: ev.y, k: ev.gun || 'pistol', vx: ev.vx, vy: ev.vy, dmg: ev.dmg || 18, life: ev.gun === 'rocket' ? 1.45 : (ev.gun === 'sniper' ? 1.3 : 1.0), pierce: rPierce, hitSet: rPierce > 1 ? new Set() : null, explosive: ev.gun === 'rocket', splashR: 125, remote: true });
+      const shotAng = Math.atan2(ev.vy, ev.vx);
+      fxSparks(ev.x, ev.y, shotAng, ev.gun === 'rocket' ? 10 : 4, '#fde68a', 0.6, 120, 320);
+      pushParticle({ x: ev.x, y: ev.y, vx: Math.cos(shotAng) * 30, vy: Math.sin(shotAng) * 30, r: ev.gun === 'rocket' ? 6 : 3, grow: 14, life: 0.42, color: '#94a3b8', shape: 'smoke' });
+      if (rp && rp.view) { rp.view.muzzleFlash = 0.08; rp.view.recoil = Math.min(10, (rp.view.recoil || 0) + 4); }
+    } else if (ev && ev.kind === 'swing') {
+      const rng = ev.rng || 1;
+      if (rp && rp.view) {
+        rp.view.swing = { id: ev.eqId, t: ev.dur, dur: ev.dur, dir: ev.dir };
+        rp.view.swingDir = ev.dir;
+      }
+      if (ev.eqId === 'spear') {
+        const reach = 114 * rng;
+        effects.push({ type: 'thrust', x1: ev.x + Math.cos(ev.ang) * 40, y1: ev.y + Math.sin(ev.ang) * 40, x2: ev.x + Math.cos(ev.ang) * reach, y2: ev.y + Math.sin(ev.ang) * reach, life: 0.2, maxLife: 0.2 });
+      } else if (ev.eqId === 'knuckles') {
+        fxSparks(ev.x + Math.cos(ev.ang) * 26, ev.y + Math.sin(ev.ang) * 26, ev.ang, 5, '#fde047', 0.8, 80, 210);
+      } else if (ev.eqId === 'hammer') {
+        const reach = 94 * rng;
+        const slamX = ev.x + Math.cos(ev.ang) * (reach * 0.65);
+        const slamY = ev.y + Math.sin(ev.ang) * (reach * 0.65);
+        effects.push({ type: 'ring', x: slamX, y: slamY, r: reach * 0.72, life: 0.34, maxLife: 0.34, color: '#fb923c', w: 5, expand: true });
+        fxSparks(slamX, slamY, ev.ang, 16, '#fdba74', Math.PI * 2, 90, 280);
+      }
     } else if (ev && ev.kind === 'throw') {
       thrown.push({ kind: ev.tKind, sx: ev.sx, sy: ev.sy, tx: ev.tx, ty: ev.ty, t: 0, dur: ev.dur, spin: ev.spin, hmax: ev.hmax, remote: true });
-      const rp = mp.remotePlayers.get(msg.id);
       if (rp && rp.view) { rp.view.throwT = 0.2; rp.view.throwKind = ev.tKind; }
     } else if (ev && ev.kind === 'bash') {
-      const bashRange = ev.heavy ? 78 : 58;
+      const bashRange = (ev.heavy ? 78 : 58) * (ev.rng || 1);
       const bashSpread = ev.heavy ? 1.7 : 1.15;
       effects.push({ type: 'crescent', x: ev.x, y: ev.y, ang: ev.ang, r: bashRange, spread: bashSpread, life: 0.26, maxLife: 0.26, color: ev.heavy ? '96,165,250' : '56,189,248', w: ev.heavy ? 13 : 8 });
       fxSparks(ev.x + Math.cos(ev.ang) * (bashRange * 0.8), ev.y + Math.sin(ev.ang) * (bashRange * 0.8), ev.ang, ev.heavy ? 10 : 6, '#bae6fd', bashSpread, 90, 260);
+      if (rp && rp.view) rp.view.bashTime = ev.heavy ? 0.28 : 0.22;
     } else if (ev && ev.kind === 'medkit') {
       effects.push({ type: 'flash', x: ev.x, y: ev.y, r: 46, life: 0.3, maxLife: 0.3, color: '52,211,153' });
       effects.push({ type: 'ring', x: ev.x, y: ev.y, r: 40, life: 0.5, maxLife: 0.5, color: '#34d399', w: 3, expand: true });
+      effects.push({ type: 'ring', x: ev.x, y: ev.y, r: 26, life: 0.35, maxLife: 0.35, color: '#a7f3d0', w: 2, expand: true });
+      for (let i = 0; i < 8; i++) {
+        pushParticle({ x: ev.x + (Math.random() - 0.5) * 22, y: ev.y + (Math.random() - 0.5) * 22, vx: (Math.random() - 0.5) * 24, vy: -26 - Math.random() * 40, r: 3 + Math.random() * 2, life: 0.65, color: '#6ee7b7', shape: 'plus' });
+      }
+      if (rp && rp.view) rp.view.useT = 0.45;
+    } else if (ev && ev.kind === 'dash') {
+      spawnParticles(ev.x, ev.y, 10, '#7dd3fc', 30, 120, 2, 4, 0.18, 0.35);
+    } else if (ev && ev.kind === 'radar') {
+      effects.push({ type: 'ring', x: ev.x, y: ev.y, r: 70, life: 0.35, maxLife: 0.35, color: '#22d3ee', w: 2, expand: true });
+    } else if (ev && ev.kind === 'bug_skill') {
+      if (ev.skill === 'humanoid') {
+        effects.push({ type: 'crescent', x: ev.x, y: ev.y, ang: ev.ang, r: 84, spread: 1.55, life: 0.26, maxLife: 0.26, color: '248,113,113', w: 12 });
+        effects.push({ type: 'arc', x: ev.x, y: ev.y, ang: ev.ang, r: 60, spread: 1.35, life: 0.22, maxLife: 0.22, color: '#fef2f2', w: 4 });
+        fxSparks(ev.x + Math.cos(ev.ang) * 52, ev.y + Math.sin(ev.ang) * 52, ev.ang, 14, '#fca5a5', 1.4, 90, 260);
+      } else if (ev.skill === 'lower') {
+        spawnParticles(ev.x, ev.y, 16, '#fb923c', 50, 200, 2, 4.5, 0.22, 0.45);
+      } else if (ev.skill === 'armored') {
+        effects.push({ type: 'ring', x: ev.x, y: ev.y, r: 44, life: 0.4, maxLife: 0.4, color: '#38bdf8', w: 4, expand: true });
+        spawnParticles(ev.x, ev.y, 14, '#7dd3fc', 35, 130, 2, 4, 0.25, 0.5);
+      } else if (ev.skill === 'feeder') {
+        effects.push({ type: 'ring', x: ev.x, y: ev.y, r: 46, life: 0.45, maxLife: 0.45, color: '#4ade80', w: 3.5, expand: true });
+        spawnParticles(ev.x, ev.y, 14, '#4ade80', 30, 120, 2, 4, 0.3, 0.55);
+      }
     }
   } else if (msg.type === 'enemy_sync') {
     if (mpClientMode()) mpApplyEnemySnapshot(msg);
   } else if (msg.type === 'enemy_hit') {
-    if (mpIsHost() && state === 'playing') {
+    if (mpIsHost() && vehicle && state !== 'menu' && state !== 'setup') {
       const en = enemies.find(e => e.id === msg.eid && !e.dead);
       if (en) damageEnemy(en, msg.amount, msg.from);
     }
   } else if (msg.type === 'enemy_fx') {
-    if (mpIsHost() && state === 'playing') {
+    if (mpIsHost() && vehicle && state !== 'menu' && state !== 'setup') {
       const en = enemies.find(e => e.id === msg.eid && !e.dead);
       if (en) { en.stun = Math.max(en.stun || 0, msg.stun || 0); en.x = clamp(en.x + (msg.dx || 0), 30, WORLD.w - 30); en.y = clamp(en.y + (msg.dy || 0), 30, WORLD.h - 30); }
     }
   } else if (msg.type === 'enemy_dead') {
-    if (mpClientMode() && state === 'playing') {
+    if (mpClientMode() && vehicle && state !== 'menu' && state !== 'setup') {
       const en = enemies.find(e => e.id === msg.eid);
       if (en) en.dead = true;
-      corpses.push({ id: msg.kid || `k_${msg.eid}`, x: msg.x, y: msg.y, rot: msg.rot || 0, type: msg.key, inTruck: false });
+      const kid = msg.kid || `k_${msg.eid}`;
+      if (!corpses.some(c => c.id === kid)) {
+        corpses.push({ id: kid, x: msg.x, y: msg.y, rot: msg.rot || 0, type: msg.key, inTruck: false });
+      }
       spawnParticles(msg.x, msg.y, msg.semi ? 24 : 16, msg.semi ? '#a855f7' : '#84cc16', 30, 180, 2, 5, 0.25, 0.6);
       if (msg.killer === mp.myId) commission += msg.reward || 0;
     }
   } else if (msg.type === 'ebullet') {
-    if (mpClientMode() && state === 'playing' && msg.b) {
+    if (mpClientMode() && vehicle && state !== 'menu' && state !== 'setup' && msg.b) {
       const b = msg.b;
       eBullets.push({ lob: true, sx: b.sx, sy: b.sy, x: b.sx, y: b.sy, tx: b.tx, ty: b.ty, t: 0, dur: b.dur, hmax: b.hmax, r: b.r, dmg: b.dmg });
     }
   } else if (msg.type === 'player_hit') {
-    if (state === 'playing' && player) damagePlayer(msg.amount || 0, msg.fx || 0, msg.fy || 0);
-  } else if (msg.type === 'travel_sync' && state === 'playing') {
-    if (msg.round) round = Math.max(1, msg.round - 1);   // 與發起者對齊區段數（地圖種子依此產生）
+    if (player && state !== 'menu' && state !== 'setup' && state !== 'gameover') damagePlayer(msg.amount || 0, msg.fx || 0, msg.fy || 0);
+  } else if (msg.type === 'travel_denied') {
+    mp.travelPendingT = 0;
+    if (vehicle && player && player.inVehicle === 'driver') {
+      vehicle.x = Math.min(vehicle.x, WORLD.w - vehicle.w / 2 - 96);
+      player.x = vehicle.x + 76;
+    }
+    if (msg.reason === 'outside') showMsg(`還有隊友在車外：${(msg.outside || []).join('、')}，全員上車才能切換地圖！`);
+    else showMsg('請由目前駕駛者操控切換地圖');
+  } else if (msg.type === 'travel_sync' && vehicle && player && state !== 'menu' && state !== 'setup') {
+    // 若開啟背包／商店／奴隸等視窗時觸發換區，自動關閉視窗並同步轉場，徹底避免雙方區段脫節
+    ['pause-screen', 'lane-screen', 'shop-screen', 'bag-screen', 'refinery-screen', 'freezer-screen', 'chemlab-screen', 'slave-screen', 'slave-overview-screen'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.classList.add('hidden');
+    });
+    if (msg.round) round = Math.max(1, msg.round - 1);
     beginTravel(msg.laneId, msg.laneName, true);
   }
 }
@@ -9032,13 +9438,15 @@ function drawScorch(d) {
 // ---------- 異蟲屍體 ----------
 function drawCorpse(c) {
   const rawType = c.type || 'humanoid';
+  const isAdult = rawType.endsWith('_adult');
   const isSemi = rawType.endsWith('_semi');
-  const ctype = isSemi ? rawType.replace('_semi', '') : rawType;
+  const ctype = rawType.replace(/_(semi|adult)$/, '');
   const m = CORPSE_TYPES[rawType] || CORPSE_TYPES[ctype] || CORPSE_TYPES.humanoid;
   ctx.save();
   ctx.translate(c.x, c.y);
   ctx.rotate(c.rot || 0);
-  if (isSemi) ctx.scale(1.24, 1.24);
+  if (isAdult) ctx.scale(1.52, 1.52);
+  else if (isSemi) ctx.scale(1.24, 1.24);
   ctx.fillStyle = ctype === 'cluster' ? 'rgba(168, 85, 247, 0.26)' : (ctype === 'lower' ? 'rgba(249, 115, 22, 0.24)' : 'rgba(132, 204, 22, 0.26)');
   ctx.beginPath(); ctx.ellipse(0, 0, ctype === 'cluster' ? 18 : (ctype === 'mini' ? 8 : 14), ctype === 'cluster' ? 13 : (ctype === 'mini' ? 6 : 10), 0, 0, Math.PI * 2); ctx.fill();
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
@@ -9103,7 +9511,8 @@ function drawEnemy(en) {
   ctx.beginPath(); ctx.ellipse(1.5, 2.5, en.r * 1.15, en.r * 0.8, ang0, 0, Math.PI * 2); ctx.fill();
   ctx.restore();
 
-  const isSemi = en.stage === 'semi';
+  const isAdult = en.stage === 'adult';
+  const isSemi = en.stage === 'semi' || isAdult;
 
   // 前搖警戒
   if (en.type === 'upper' && en.charge > 0) {
@@ -9140,6 +9549,8 @@ function drawEnemy(en) {
   ctx.save();
   ctx.translate(en.x, en.y);
   ctx.rotate(ang0);
+  const adultScale = (isAdult ? 1.24 : 1) * (1 + (en.growthLv || 0) * 0.16);
+  if (adultScale !== 1) ctx.scale(adultScale, adultScale);
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   const t = worldTick;
   const wob = Math.sin(t * 9 + en.legPhase);
@@ -9184,7 +9595,7 @@ function drawEnemy(en) {
       ctx.beginPath(); ctx.moveTo(isSemi ? 12.5 : 11, s * (isSemi ? 2.6 : 1.8)); ctx.quadraticCurveTo(jawMid, s * ((isSemi ? 5.5 : 3) + jaw), jawLen, s * (1 + jaw * 0.35)); ctx.stroke();
     }
     ctx.fillStyle = isSemi ? '#ffffff' : '#fefce8';
-    const toothCnt = isSemi ? 5 : 3;
+    const toothCnt = isAdult ? 8 : (isSemi ? 5 : 3);
     for (const s of [-1, 1]) for (let i = 0; i < toothCnt; i++) {
       const tx = (isSemi ? 15 : 14.2) + i * (isSemi ? 2.4 : 1.9);
       const ty = s * ((isSemi ? 4.2 : 2.2) + jaw * 0.52 - i * 0.72);
@@ -9338,11 +9749,15 @@ function drawEnemy(en) {
     ctx.scale(sc, sc);
     legs(4, -7, 7, 11.5, en.armorBroken ? '#7f1d1d' : '#334155', isSemi ? 2.6 : 2.1);
     if (!en.armorBroken) {
-      // 完整厚重疊瓦裝甲
-      ctx.fillStyle = fxLinGrad(0, -10, 0, 10, isSemi ? '#475569' : '#64748b', '#0f172a');
-      ctx.strokeStyle = isSemi ? '#38bdf8' : '#94a3b8';
-      ctx.lineWidth = isSemi ? 2.2 : 1.8;
-      ctx.beginPath(); ctx.ellipse(-1, 0, 13.5, 10.2, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      // 完整厚重疊瓦裝甲（成體為更堅硬的偏方型重裝甲壁）
+      ctx.fillStyle = fxLinGrad(0, -10, 0, 10, isAdult ? '#334155' : (isSemi ? '#475569' : '#64748b'), '#0f172a');
+      ctx.strokeStyle = isAdult ? '#7dd3fc' : (isSemi ? '#38bdf8' : '#94a3b8');
+      ctx.lineWidth = isAdult ? 2.8 : (isSemi ? 2.2 : 1.8);
+      if (isAdult) {
+        roundRect(ctx, -16, -12, 28, 24, 3); ctx.fill(); ctx.stroke();
+      } else {
+        ctx.beginPath(); ctx.ellipse(-1, 0, 13.5, 10.2, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      }
       // 疊層重裝甲板紋理
       ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 1.4;
       for (const sx of [-7, -2, 3, 8]) {
@@ -9371,6 +9786,25 @@ function drawEnemy(en) {
     ctx.beginPath(); ctx.ellipse(11.5, 0, 4.6, 5.2, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     ctx.fillStyle = en.armorBroken ? '#ef4444' : '#38bdf8';
     ctx.beginPath(); ctx.arc(13.2, -2, 1.3, 0, Math.PI * 2); ctx.arc(13.2, 2, 1.3, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  } else if (en.type === 'feeder' && isAdult) {
+    // 異蟲-食糧成體：肥白分節雞母蟲（帶橘棕頭部與肥嫩軀節）
+    const biteRatio = en.maxBites ? Math.max(0.6, 0.6 + 0.4 * (en.bitesLeft / en.maxBites)) : 1;
+    ctx.save();
+    ctx.scale(1.18 * biteRatio, 1.18 * biteRatio);
+    legs(3, 2, 10, 7, '#b45309', 1.6);
+    const segs = [[-13, 7.5], [-8, 9.2], [-2, 10.2], [4, 9.5], [9, 7.8]];
+    segs.forEach(([sx, sr], idx) => {
+      const sy = Math.sin(t * 3 + idx * 0.7) * 1.4;
+      ctx.fillStyle = idx === 0 ? '#a8a29e' : '#f5f5f4';
+      ctx.strokeStyle = '#d6d3d1'; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.ellipse(sx, sy, sr * 0.78, sr, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    });
+    // 雞母蟲橘棕硬殼小頭與小顎
+    ctx.fillStyle = '#c2410c'; ctx.strokeStyle = '#7c2d12'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.arc(14, 0, 5.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#1c1917';
+    ctx.beginPath(); ctx.arc(16, -2, 1.1, 0, Math.PI * 2); ctx.arc(16, 2, 1.1, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
   } else if (en.type === 'feeder') {
     // 異蟲-食糧（幼體 / 半成體：肥圓飽滿營養囊蟲，無攻擊力，供低血異蟲啃咬回血）
@@ -9460,7 +9894,12 @@ function drawEnemy(en) {
       }
       topY -= 6;
     }
-    if (isSemi) {
+    if (isAdult) {
+      ctx.fillStyle = '#f0abfc';
+      ctx.font = '800 9.5px "JetBrains Mono", "Microsoft JhengHei"';
+      ctx.textAlign = 'center';
+      ctx.fillText(en.growthLv > 0 ? `成體 Lv+${en.growthLv}` : '成體', en.x, topY);
+    } else if (isSemi) {
       ctx.fillStyle = '#fca5a5';
       ctx.font = '800 9px "JetBrains Mono", "Microsoft JhengHei"';
       ctx.textAlign = 'center';

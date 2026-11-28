@@ -144,7 +144,20 @@ function sanitizePlayerState(st) {
       ? [String(st.sw[0] || '').slice(0, 16), Math.min(2, Math.max(0, num(st.sw[1]))), Math.min(2, Math.max(0.05, num(st.sw[2], 0.2))), num(st.sw[3]) < 0 ? -1 : 1]
       : null,
     sd: num(st.sd) < 0 ? -1 : 1,
-    bt: st.bt ? 1 : 0, bl: st.bl ? 1 : 0, ut: st.ut ? 1 : 0, dsh: st.dsh ? 1 : 0
+    bt: st.bt ? 1 : 0, bl: st.bl ? 1 : 0, ut: st.ut ? 1 : 0, dsh: st.dsh ? 1 : 0,
+    hd: Array.isArray(st.hd) && st.hd.length >= 3 ? [num(st.hd[0]), num(st.hd[1]), String(st.hd[2] || '').slice(0, 24)] : null,
+    sl: Array.isArray(st.sl) ? st.sl.slice(0, 24).map(a => Array.isArray(a) && a.length >= 14 ? [
+      Math.floor(num(a[0])),
+      String(a[1] || '奴隸').replace(/[\u0000-\u001f<>]/g, '').slice(0, 16),
+      num(a[2]), num(a[3]), num(a[4]),
+      Math.max(0, num(a[5])), Math.max(1, num(a[6], 100)),
+      String(a[7] || 'guard').slice(0, 10),
+      String(a[8] || '').slice(0, 24),
+      String(a[9] || '').slice(0, 16),
+      /^#[0-9a-fA-F]{6}$/.test(a[10] || '') ? a[10] : '#94a3b8',
+      a[11] ? 1 : 0,
+      num(a[12]), num(a[13])
+    ] : null).filter(Boolean) : []
   };
 }
 
@@ -173,14 +186,16 @@ function sanitizeEvent(ev) {
       eqId: String(ev.eqId || 'dagger').slice(0, 16),
       dir: num(ev.dir) < 0 ? -1 : 1,
       dur: Math.min(1.5, Math.max(0.05, num(ev.dur, 0.25))),
-      x: num(ev.x), y: num(ev.y), ang: num(ev.ang)
+      x: num(ev.x), y: num(ev.y), ang: num(ev.ang),
+      rng: Math.min(3, Math.max(0.5, num(ev.rng, 1)))
     };
   }
-  if (ev.kind === 'bash' || ev.kind === 'medkit' || ev.kind === 'bug_skill') {
+  if (ev.kind === 'bash' || ev.kind === 'medkit' || ev.kind === 'bug_skill' || ev.kind === 'dash' || ev.kind === 'radar') {
     return {
       kind: ev.kind,
       x: num(ev.x), y: num(ev.y), ang: num(ev.ang),
       heavy: ev.heavy ? 1 : 0,
+      rng: Math.min(3, Math.max(0.5, num(ev.rng, 1))),
       skill: ev.skill ? String(ev.skill).slice(0, 16) : undefined
     };
   }
@@ -324,21 +339,19 @@ wss.on('connection', (ws) => {
 
     if (msg.type === 'world_snapshot') {
       if (room.hostId !== client.id) return;
-      const target = room.members.get(String(msg.to || ''));
-      if (target && msg.snapshot && typeof msg.snapshot === 'object') {
-        safeSend(target.ws, { type: 'world_snapshot', snapshot: msg.snapshot });
+      if (!msg.snapshot || typeof msg.snapshot !== 'object') return;
+      if (msg.to === '*') {
+        broadcastRoom(room, { type: 'world_snapshot', snapshot: msg.snapshot }, ws);
+      } else {
+        const target = room.members.get(String(msg.to || ''));
+        if (target) safeSend(target.ws, { type: 'world_snapshot', snapshot: msg.snapshot });
       }
       return;
     }
 
     if (msg.type === 'claim_driver') {
       if (msg.claiming) {
-        // 規定：所有隊友都在車上，才能坐上駕駛座
-        const outside = getPlayersOutside(room, client.id);
-        if (outside.length > 0) {
-          safeSend(ws, { type: 'driver_denied', reason: 'outside', outside });
-          return;
-        }
+        // 允許隊友在車外時照常坐上駕駛座開車（僅於開到底換地圖時檢查全員上車）
         if (room.driverId && room.driverId !== client.id) {
           const cur = room.members.get(room.driverId);
           safeSend(ws, { type: 'driver_denied', driverName: cur ? cur.name : '隊友' });
@@ -416,7 +429,7 @@ wss.on('connection', (ws) => {
     if (msg.type === 'enemy_sync') {
       if (room.hostId !== client.id) return;
       const e = Array.isArray(msg.e)
-        ? msg.e.slice(0, 200).map(a => (Array.isArray(a) ? a.slice(0, 16).map(n => num(n)) : null)).filter(Boolean)
+        ? msg.e.slice(0, 200).map(a => (Array.isArray(a) ? a.slice(0, 18).map(n => num(n)) : null)).filter(Boolean)
         : [];
       const cars = Array.isArray(msg.cars)
         ? msg.cars.slice(0, 32).map(c => [num(c && c[0]), num(c && c[1])])
@@ -504,17 +517,28 @@ wss.on('connection', (ws) => {
     }
 
     if (msg.type === 'travel_sync') {
-      // 只有目前駕駛（或無駕駛時的房主）能帶全隊轉場，且區域需在白名單內
+      // 由伺服器統一裁決換地圖，並廣播給包含駕駛者在內的「全體成員」，徹底杜絕區段不同步
       const canTravel = room.driverId === client.id || (!room.driverId && room.hostId === client.id);
-      if (!canTravel || !VALID_LANES.has(msg.laneId)) return;
-      if (getPlayersOutside(room, client.id).length > 0) return;
+      if (!canTravel || !VALID_LANES.has(msg.laneId)) {
+        safeSend(ws, { type: 'travel_denied', reason: 'not_driver' });
+        return;
+      }
+      const outside = getPlayersOutside(room, client.id);
+      if (outside.length > 0) {
+        safeSend(ws, { type: 'travel_denied', reason: 'outside', outside });
+        return;
+      }
+      const nowMs = Date.now();
+      if (room.lastTravelAt && nowMs - room.lastTravelAt < 1800) return;
+      room.lastTravelAt = nowMs;
+      room.round = Math.max((room.round || 1) + 1, Math.floor(num(msg.round, 2)));
       broadcastRoom(room, {
         type: 'travel_sync',
         from: client.id,
         laneId: msg.laneId,
         laneName: String(msg.laneName || '').slice(0, 16),
-        round: Math.max(1, Math.floor(num(msg.round, 1)))
-      }, ws);
+        round: room.round
+      });
     }
   });
 
