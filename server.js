@@ -4,7 +4,7 @@ const { WebSocketServer } = require('ws');
 
 const PORT = process.env.PORT || 3000;
 // 房間人數不設上限（maxPlayers 以 null 表示無限制）
-const MAX_MSGS_PER_SEC = 160;              // 單一連線每秒訊息上限（玩家狀態 20Hz + 載具 20Hz + 房主敵人快照 ~12Hz + 事件）
+const MAX_MSGS_PER_SEC = 220;              // 單一連線每秒訊息上限（玩家狀態 20Hz + 載具 20Hz + 房主敵人快照 ~12Hz + 事件）
 const VALID_CLASSES = new Set(['guard', 'vanguard', 'support', 'shooter', 'lancer']);
 const VALID_LANES = new Set(['fuel', 'trade', 'village', 'scavenge']);
 const VALID_GUNS = new Set(['pistol', 'smg', 'rifle']);
@@ -20,7 +20,7 @@ app.get('/health', (_req, res) => {
 });
 
 const server = http.createServer(app);
-const wss = new WebSocketServer({ server, maxPayload: 64 * 1024 });
+const wss = new WebSocketServer({ server, maxPayload: 256 * 1024 });
 
 let nextClientId = 1;
 /** @type {Map<string, any>} */
@@ -123,13 +123,20 @@ function sanitizePlayerState(st) {
   st = st && typeof st === 'object' ? st : {};
   return {
     x: num(st.x), y: num(st.y), angle: num(st.angle),
+    ox: num(st.ox), oy: num(st.oy),
     hp: Math.max(0, num(st.hp, 100)), maxHp: Math.max(1, num(st.maxHp, 100)),
     clsId: VALID_CLASSES.has(st.clsId) ? st.clsId : 'shooter',
     eqId: String(st.eqId || 'pistol').slice(0, 16),
     inVehicle: st.inVehicle === 'driver' || st.inVehicle === 'rear' ? st.inVehicle : null,
     walkPhase: num(st.walkPhase),
-    // 外觀同步：自訂顏色與動作狀態，讓所有人看到的角色一致
+    // 外觀同步：自訂顏色、搬運屍體、換彈與動作狀態，讓所有人看到的角色一致
     color: /^#[0-9a-fA-F]{6}$/.test(st.color || '') ? st.color : '#eab308',
+    cr: st.cr ? String(st.cr).slice(0, 24) : null,
+    rl: Math.max(0, Math.min(5, num(st.rl))),
+    bs: Math.max(0, Math.min(200, num(st.bs))),
+    bd: st.bd ? 1 : 0,
+    rd: Math.max(1, Math.floor(num(st.rd, 1))),
+    ln: String(st.ln || 'init').slice(0, 12),
     mf: st.mf ? 1 : 0,
     rc: Math.min(12, Math.max(0, num(st.rc))),
     sw: Array.isArray(st.sw) && st.sw.length === 4
@@ -141,13 +148,42 @@ function sanitizePlayerState(st) {
 }
 
 function sanitizeEvent(ev) {
-  if (!ev || typeof ev !== 'object' || ev.kind !== 'shot') return null;
-  return {
-    kind: 'shot',
-    x: num(ev.x), y: num(ev.y), vx: num(ev.vx), vy: num(ev.vy),
-    gun: VALID_GUNS.has(ev.gun) ? ev.gun : 'pistol',
-    dmg: Math.min(60, Math.max(0, num(ev.dmg, 18)))
-  };
+  if (!ev || typeof ev !== 'object' || typeof ev.kind !== 'string') return null;
+  if (ev.kind === 'shot') {
+    return {
+      kind: 'shot',
+      x: num(ev.x), y: num(ev.y), vx: num(ev.vx), vy: num(ev.vy),
+      gun: VALID_GUNS.has(ev.gun) ? ev.gun : 'pistol',
+      dmg: Math.min(60, Math.max(0, num(ev.dmg, 18)))
+    };
+  }
+  if (ev.kind === 'throw') {
+    return {
+      kind: 'throw',
+      tKind: String(ev.tKind || 'grenade').slice(0, 16),
+      sx: num(ev.sx), sy: num(ev.sy), tx: num(ev.tx), ty: num(ev.ty),
+      dur: Math.min(2, Math.max(0.08, num(ev.dur, 0.35))),
+      spin: num(ev.spin), hmax: Math.min(100, Math.max(0, num(ev.hmax)))
+    };
+  }
+  if (ev.kind === 'swing') {
+    return {
+      kind: 'swing',
+      eqId: String(ev.eqId || 'dagger').slice(0, 16),
+      dir: num(ev.dir) < 0 ? -1 : 1,
+      dur: Math.min(1.5, Math.max(0.05, num(ev.dur, 0.25))),
+      x: num(ev.x), y: num(ev.y), ang: num(ev.ang)
+    };
+  }
+  if (ev.kind === 'bash' || ev.kind === 'medkit' || ev.kind === 'bug_skill') {
+    return {
+      kind: ev.kind,
+      x: num(ev.x), y: num(ev.y), ang: num(ev.ang),
+      heavy: ev.heavy ? 1 : 0,
+      skill: ev.skill ? String(ev.skill).slice(0, 16) : undefined
+    };
+  }
+  return null;
 }
 
 wss.on('connection', (ws) => {
@@ -238,6 +274,15 @@ wss.on('connection', (ws) => {
         room: getRoomSnapshot(room),
         notice: `${client.name} 加入了車隊！`
       }, ws);
+      if (room.started) {
+        safeSend(ws, {
+          type: 'match_started',
+          room: getRoomSnapshot(room),
+          seed: room.seed || 0,
+          driverId: room.driverId || null,
+          lateJoin: true
+        });
+      }
       return;
     }
 
@@ -260,11 +305,28 @@ wss.on('connection', (ws) => {
     if (msg.type === 'start_match') {
       if (room.hostId !== client.id) return;
       room.started = true;
+      room.seed = Math.floor(Math.random() * 1e9);
       broadcastRoom(room, {
         type: 'match_started',
         room: getRoomSnapshot(room),
-        seed: Math.floor(Math.random() * 1e9)
+        seed: room.seed
       });
+      return;
+    }
+
+    if (msg.type === 'request_world_sync') {
+      if (room.hostId === client.id) return;
+      const host = room.members.get(room.hostId);
+      if (host) safeSend(host.ws, { type: 'world_sync_request', from: client.id });
+      return;
+    }
+
+    if (msg.type === 'world_snapshot') {
+      if (room.hostId !== client.id) return;
+      const target = room.members.get(String(msg.to || ''));
+      if (target && msg.snapshot && typeof msg.snapshot === 'object') {
+        safeSend(target.ws, { type: 'world_snapshot', snapshot: msg.snapshot });
+      }
       return;
     }
 
@@ -310,10 +372,34 @@ wss.on('connection', (ws) => {
           from: client.id,
           vehicle: {
             x: num(v.x), y: num(v.y), vx: num(v.vx),
-            fuel: Math.max(0, num(v.fuel)), maxFuel: Math.max(1, num(v.maxFuel, 100))
+            fuel: Math.max(0, num(v.fuel)), maxFuel: Math.max(1, num(v.maxFuel, 100)),
+            refining: Math.max(0, num(v.refining)),
+            refineTotal: Math.max(0.1, num(v.refineTotal, 3)),
+            refineFuel: Math.max(0, num(v.refineFuel, 18)),
+            fuelReserve: v.fuelReserve !== undefined ? Math.max(0, num(v.fuelReserve)) : undefined
           }
         }, ws);
       }
+      return;
+    }
+
+    if (msg.type === 'vehicle_full_sync') {
+      if (msg.data && typeof msg.data === 'object') {
+        broadcastRoom(room, { type: 'vehicle_full_sync', from: client.id, data: msg.data }, ws);
+      }
+      return;
+    }
+
+    if (msg.type === 'world_op') {
+      if (msg.op && typeof msg.op === 'object') {
+        broadcastRoom(room, { type: 'world_op', from: client.id, op: msg.op }, ws);
+      }
+      return;
+    }
+
+    if (msg.type === 'player_dead') {
+      client.aboard = null;
+      broadcastRoom(room, { type: 'player_dead', id: client.id }, ws);
       return;
     }
 
@@ -396,12 +482,15 @@ wss.on('connection', (ws) => {
     }
 
     if (msg.type === 'action_event') {
-      broadcastRoom(room, {
-        type: 'action_event',
-        id: client.id,
-        name: client.name,
-        event: sanitizeEvent(msg.event)
-      }, ws);
+      const cleanEv = sanitizeEvent(msg.event);
+      if (cleanEv) {
+        broadcastRoom(room, {
+          type: 'action_event',
+          id: client.id,
+          name: client.name,
+          event: cleanEv
+        }, ws);
+      }
       return;
     }
 
