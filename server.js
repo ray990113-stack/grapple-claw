@@ -127,7 +127,7 @@ function sanitizePlayerState(st) {
     hp: Math.max(0, num(st.hp, 100)), maxHp: Math.max(1, num(st.maxHp, 100)),
     clsId: VALID_CLASSES.has(st.clsId) ? st.clsId : 'shooter',
     eqId: String(st.eqId || 'pistol').slice(0, 16),
-    inVehicle: st.inVehicle === 'driver' || st.inVehicle === 'rear' ? st.inVehicle : null,
+    inVehicle: (st.inVehicle === 'driver' || st.inVehicle === 'codriver' || st.inVehicle === 'rear') ? st.inVehicle : null,
     walkPhase: num(st.walkPhase),
     // 外觀同步：自訂顏色、搬運屍體、換彈與動作狀態，讓所有人看到的角色一致
     color: /^#[0-9a-fA-F]{6}$/.test(st.color || '') ? st.color : '#eab308',

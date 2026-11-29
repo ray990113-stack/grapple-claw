@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<title>末日載具防守 — 精緻戰術廢土版</title>
+<title>末日列車防守 — 精緻戰術廢土版</title>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap');
 
@@ -671,7 +671,7 @@
     <div class="menu-hero">
       <div>
         <div class="menu-eyebrow"><span class="menu-dot"></span>SECTOR-01 // WASTELAND CONVOY DEFENSE</div>
-        <div class="menu-title">末日載具防守</div>
+        <div class="menu-title">末日列車防守</div>
         <div class="menu-subtitle">精緻戰術廢土版 · 多節裝甲列車改裝 · 異蟲生態演化 · 地下黑市交易</div>
       </div>
       <div class="menu-telemetry">
@@ -710,7 +710,7 @@
               <span class="ready-tag">可遊玩</span>
             </div>
             <div style="font-size:17px;font-weight:800;color:#fef3c7;">單機遊戲</div>
-            <div class="sub" style="margin-top:6px;">獨自駕駛裝甲卡車深入荒原，自由搜刮、加掛車廂、安裝冷藏庫與化學工廠。完整支援本機存檔導入與導出。</div>
+            <div class="sub" style="margin-top:6px;">獨自駕駛裝甲列車深入荒原，自由搜刮、加掛車廂、安裝冷藏庫與化學工廠。完整支援本機存檔導入與導出。</div>
           </div>
           <div class="menu-card-foot" style="color:#fbbf24;">
             <span>SINGLE PLAYER</span>
@@ -727,7 +727,7 @@
               <span class="ready-tag">人數不限</span>
             </div>
             <div style="font-size:17px;font-weight:800;color:#e0f2fe;">公共房間</div>
-            <div class="sub" style="margin-top:6px;">瀏覽公開車隊大廳或建立公開房間，與其他倖存者共乘同一輛裝甲卡車協作防守。</div>
+            <div class="sub" style="margin-top:6px;">瀏覽公開車隊大廳或建立公開房間，與其他倖存者共乘同一輛裝甲列車協作防守。</div>
           </div>
           <div class="menu-card-foot" style="color:#38bdf8;">
             <span>PUBLIC LOBBY</span>
@@ -928,7 +928,7 @@
 <div id="setup-screen" class="overlay hidden">
   <div class="panel">
     <div class="panel-header">
-      <h1>末日載具防守 — 戰術出擊整備</h1>
+      <h1>末日列車防守 — 戰術出擊整備</h1>
       <div style="display:flex;gap:8px;align-items:center;">
         <span class="badge">TOP-DOWN TACTICAL SURVIVAL</span>
         <button class="vp-btn sm" onclick="backToSingleMenu()">← 返回選單</button>
@@ -946,7 +946,7 @@
     <h2>3. 選擇 3 個隨身道具 (<span id="item-count">0</span>/3)</h2>
     <div class="grid" id="item-list"></div>
 
-    <button id="start-btn" class="btn primary" disabled>啟動裝甲卡車・進入荒原</button>
+    <button id="start-btn" class="btn primary" disabled>啟動裝甲列車・進入荒原</button>
   </div>
 </div>
 
@@ -1913,7 +1913,7 @@ function startGame() {
     cars: [
       {
         id: 1,
-        name: '1號主車廂',
+        name: '1號列車頭',
         isMain: true,
         w: 256, h: 116,
         hp: 360, maxHp: 360,
@@ -2042,7 +2042,7 @@ function startRoundCore(laneId, laneName) {
     gasStation = null;
   } else {
     const leftNeed = getCarExtentLeft(vehicle);
-    vehicle.x = Math.max(620, leftNeed + 120);
+    vehicle.x = Math.max(1950, leftNeed + 980);
     vehicle.y = WORLD.h / 2;
     gasStation = null;
   }
@@ -2059,7 +2059,7 @@ function startRoundCore(laneId, laneName) {
       { id: 'supply', name: '物資補給鋪', x: WORLD.w / 2 - 110, y: syN, w: 140, h: 68, color: '#34d399', desc: '販售機油、食品、飲水與緊急燃料' },
       { id: 'weapon', name: '裝備買賣鋪', x: WORLD.w / 2 + 110, y: syN, w: 140, h: 68, color: '#f87171', desc: '販售各式武器、狙擊槍、火箭筒、無人機與重盾' },
       { id: 'item',   name: '道具買賣鋪', x: WORLD.w / 2 + 330, y: syN, w: 140, h: 68, color: '#38bdf8', desc: '販售與補充隨身戰術道具' },
-      { id: 'garage', name: '汽車改裝鋪', x: WORLD.w / 2 - 330, y: syS, w: 140, h: 68, color: '#fb923c', desc: '升級油箱、無限加掛車廂、安裝設施與修復耐久' },
+      { id: 'garage', name: '列車改裝鋪', x: WORLD.w / 2 - 330, y: syS, w: 140, h: 68, color: '#fb923c', desc: '升級油箱、無限加掛車廂、安裝設施與修復耐久' },
       { id: 'biomod', name: '肉體改造商', x: WORLD.w / 2 - 110, y: syS, w: 140, h: 68, color: '#e879f9', desc: '消耗異蟲屍體永久強化攻擊、移速、攻速、血量與飢渴上限' },
       { id: 'wepmod', name: '武器改造商', x: WORLD.w / 2 + 110, y: syS, w: 140, h: 68, color: '#facc15', desc: '花費傭金升級隨身武器傷害、攻速、彈匣、換彈與範圍' },
       { id: 'slave',  name: '奴隸商店',   x: WORLD.w / 2 + 330, y: syS, w: 140, h: 68, color: '#a78bfa', desc: '購買並召喚奴隸至車廂，可下達檢屍、駐守與獵殺指令' }
@@ -2096,6 +2096,9 @@ function startRoundCore(laneId, laneName) {
   if (player.inVehicle === 'driver') {
     player.x = vehicle.x + 76;
     player.y = vehicle.y - 16;
+  } else if (player.inVehicle === 'codriver') {
+    player.x = vehicle.x + 76;
+    player.y = vehicle.y + 20;
   } else if (player.inVehicle === 'rear') {
     const jx = mp.active ? (Math.random() - 0.5) * 34 : 0;
     const jy = mp.active ? (Math.random() - 0.5) * 22 : 0;
@@ -2223,12 +2226,12 @@ window.addEventListener('keydown', e => {
 
 function handleTKey() {
   if (!player || !player.inVehicle) return;
-  if (player.inVehicle === 'driver') {
+  if (player.inVehicle === 'driver' || player.inVehicle === 'codriver') {
     switchVehicleZone('rear');
   } else {
     const curCar = getCarAtPoint(player.x, player.y);
     if (curCar && curCar.idx === 0) switchVehicleZone('driver');
-    else showMsg('請先走回 1號主車廂再按 [T] 進入駕駛座');
+    else showMsg('請先走回 1號列車頭再按 [T] 進入駕駛座');
   }
 }
 
@@ -2341,6 +2344,14 @@ tcBindStick('aim',
     tc.aim.fired = false;
     mouse.left = false;
   });
+
+function getCamOrigin(viewW, viewH) {
+  // 戰鬥／行駛地圖將玩家列車置於畫面偏右前方（約 64% 處），擴大後方左側追擊視野
+  const anchorRatio = (currentLane && currentLane.id === 'trade') ? 0.5 : 0.64;
+  const camX = clamp(player.x - viewW * anchorRatio, 0, Math.max(0, WORLD.w - viewW));
+  const camY = clamp(player.y - viewH / 2, 0, Math.max(0, WORLD.h - viewH));
+  return { camX, camY };
+}
 
 function getViewScale() {
   if (controlMode === 'touch' || Math.min(W, H) < 520) {
@@ -2645,7 +2656,7 @@ function triggerInteract() {
     }
   }
   // 1. 若在駕駛區，按 F 下車至車頭側門外
-  if (player.inVehicle === 'driver') {
+  if (player.inVehicle === 'driver' || player.inVehicle === 'codriver') {
     exitVehicle();
     return;
   }
@@ -2834,14 +2845,37 @@ function getMpPlayersOutside() {
   return names;
 }
 
+function isCoDriverOccupied() {
+  if (!mp.active) return false;
+  for (const rp of mp.remotePlayers.values()) {
+    if (rp && rp.inVehicle === 'codriver') return true;
+  }
+  return false;
+}
+
 window.switchVehicleZone = function(zone) {
   if (zone === 'driver') {
-    if (player.carrying) { showMsg('請先放下屍體再進入駕駛座'); return; }
+    if (player.carrying) { showMsg('請先放下屍體再進入駕駛區'); return; }
+    if (mp.active && mp.driverId && mp.driverId !== mp.myId) {
+      if (isCoDriverOccupied()) {
+        showMsg('駕駛座與副駕駛座皆已有隊友乘坐');
+        return;
+      }
+      switchVehicleZone('codriver');
+      return;
+    }
     if (mp.active) mpSend({ type: 'claim_driver', claiming: true });
     player.inVehicle = 'driver';
     player.x = vehicle.x + 76;
     player.y = vehicle.y - 16;
     showMsg('已進入駕駛座：按 [A/D] 行駛、[Shift] 加速、[W/S] 換道，開到右側盡頭隨機前往下一區域');
+  } else if (zone === 'codriver') {
+    if (player.carrying) { showMsg('請先放下屍體再進入副駕駛座'); return; }
+    if (mp.active && player.inVehicle === 'driver') mpSend({ type: 'claim_driver', claiming: false });
+    player.inVehicle = 'codriver';
+    player.x = vehicle.x + 76;
+    player.y = vehicle.y + 20;
+    showMsg('已坐上副駕駛座：可隨車前進並射擊掩護，按 [T] 回後方車廂或 [F] 下車');
   } else if (zone === 'rear') {
     if (mp.active && player.inVehicle === 'driver') mpSend({ type: 'claim_driver', claiming: false });
     player.inVehicle = 'rear';
@@ -2853,9 +2887,9 @@ window.switchVehicleZone = function(zone) {
 };
 
 window.exitVehicle = function() {
-  if (player.inVehicle === 'driver') {
-    if (mp.active) mpSend({ type: 'claim_driver', claiming: false });
-    // 依照座位所在側下車（駕駛座位於車頭上方／北側，故從座位那一側車門下車）
+  if (player.inVehicle === 'driver' || player.inVehicle === 'codriver') {
+    if (mp.active && player.inVehicle === 'driver') mpSend({ type: 'claim_driver', claiming: false });
+    // 依照座位所在側下車（駕駛座由北側下車、副駕駛座由南側下車）
     const seatOnNorth = player.y < vehicle.y;
     player.inVehicle = null;
     player.x = vehicle.x + 74;
@@ -3828,24 +3862,30 @@ function getSpawnTierInfo(elapsedSec) {
 }
 
 function spawnEnemy() {
-  const side = Math.floor(Math.random() * 4);
-  const px = player ? player.x : vehicle.x;
-  const spanX = Math.max(W * 0.62, 620);
-  let x = 0, y = 0;
-  if (side === 0) { x = clamp(px + (Math.random() - 0.5) * spanX * 2, 40, WORLD.w - 40); y = 40; }
-  else if (side === 1) { x = clamp(px + (Math.random() - 0.5) * spanX * 2, 40, WORLD.w - 40); y = WORLD.h - 40; }
-  else if (side === 2) { x = clamp(px - spanX - Math.random() * 240, 40, WORLD.w - 40); y = 80 + Math.random() * (WORLD.h - 160); }
-  else { x = clamp(px + spanX + Math.random() * 240, 40, WORLD.w - 40); y = 80 + Math.random() * (WORLD.h - 160); }
+  // 敵人一律從列車後方（左側）湧出追擊
+  const trainRearX = vehicle ? (vehicle.x - getCarExtentLeft(vehicle)) : (player ? player.x : 1200);
+  const refX = Math.min(trainRearX, player ? player.x : trainRearX);
+  const sc = typeof getViewScale === 'function' ? getViewScale() : 1;
+  const rearOffset = Math.max((W / sc) * 0.42, 340);
+  const maxRearX = Math.max(80, refX - 200);
+  const x = clamp(refX - rearOffset - Math.random() * 340, 36, maxRearX);
+  const y = clamp(WORLD.h / 2 + (Math.random() - 0.5) * 960, 80, WORLD.h - 80);
+
+  const pushRearEnemy = (type, ex, ey, st) => {
+    const en = createEnemyEntity(type, ex, ey, st, type !== 'feeder');
+    en.angle = 0; // 朝向右側列車前進
+    enemies.push(en);
+  };
 
   // 警戒等級 >= 3 時直接提高生成成體的概率；駐留達標則升級編隊
   const { tier } = getSpawnTierInfo(regionElapsed);
   const alertAdultChance = alertLevel >= 3 ? Math.min(0.45, 0.14 + (alertLevel - 3) * 0.08) : 0;
   if (tier <= 0) {
     const st = (alertAdultChance > 0 && Math.random() < alertAdultChance) ? 'adult' : 'juvenile';
-    enemies.push(createEnemyEntity(pickRandomEnemyType(), x, y, st, false));
+    pushRearEnemy(pickRandomEnemyType(), x, y, st);
   } else {
     if (alertAdultChance > 0 && tier < 2 && Math.random() < alertAdultChance) {
-      enemies.push(createEnemyEntity(pickRandomEnemyType(), x, y, 'adult', false));
+      pushRearEnemy(pickRandomEnemyType(), x, y, 'adult');
     }
     const mult = Math.pow(2, Math.min(tier - 1, 5));
     const semiCount = 1 * mult;
@@ -3853,20 +3893,20 @@ function spawnEnemy() {
     if (tier >= 2) {
       const adultCount = Math.min(4, Math.max(1, Math.floor(mult / 2)));
       for (let i = 0; i < adultCount; i++) {
-        const ax = clamp(x + (Math.random() - 0.5) * 95, 30, WORLD.w - 30);
-        const ay = clamp(y + (Math.random() - 0.5) * 95, 30, WORLD.h - 30);
-        enemies.push(createEnemyEntity(pickRandomEnemyType(), ax, ay, 'adult', false));
+        const ax = clamp(x + (Math.random() - 0.5) * 95, 30, maxRearX);
+        const ay = clamp(y + (Math.random() - 0.5) * 95, 60, WORLD.h - 60);
+        pushRearEnemy(pickRandomEnemyType(), ax, ay, 'adult');
       }
     }
     for (let i = 0; i < semiCount; i++) {
-      const sx = clamp(x + (Math.random() - 0.5) * 90, 30, WORLD.w - 30);
-      const sy = clamp(y + (Math.random() - 0.5) * 90, 30, WORLD.h - 30);
-      enemies.push(createEnemyEntity(pickRandomEnemyType(), sx, sy, 'semi', false));
+      const sx = clamp(x + (Math.random() - 0.5) * 90, 30, maxRearX);
+      const sy = clamp(y + (Math.random() - 0.5) * 90, 60, WORLD.h - 60);
+      pushRearEnemy(pickRandomEnemyType(), sx, sy, 'semi');
     }
     for (let i = 0; i < juvCount; i++) {
-      const jx = clamp(x + (Math.random() - 0.5) * 110, 30, WORLD.w - 30);
-      const jy = clamp(y + (Math.random() - 0.5) * 110, 30, WORLD.h - 30);
-      enemies.push(createEnemyEntity(pickRandomEnemyType(), jx, jy, false, false));
+      const jx = clamp(x + (Math.random() - 0.5) * 110, 30, maxRearX);
+      const jy = clamp(y + (Math.random() - 0.5) * 110, 60, WORLD.h - 60);
+      pushRearEnemy(pickRandomEnemyType(), jx, jy, 'juvenile');
     }
   }
 }
@@ -4153,7 +4193,7 @@ function renderMenuBackdrop() {
     ctx.fillRect(x, roadY - 3, 44, 6);
   }
 
-  // 行駛中的裝甲卡車剪影 + 雙頭燈光錐
+  // 行駛中的裝甲列車剪影 + 雙頭燈光錐
   const tx = W * 0.24 + Math.sin(t * 0.5) * 18;
   const ty = roadY + Math.sin(t * 16) * 0.8;
   ctx.save();
@@ -4243,8 +4283,7 @@ function update(dt) {
   // 攝影機與滑鼠世界座標（支援手機板廣角縮放）
   const sc = getViewScale();
   const viewW = W / sc, viewH = H / sc;
-  const camX = clamp(player.x - viewW / 2, 0, Math.max(0, WORLD.w - viewW));
-  const camY = clamp(player.y - viewH / 2, 0, Math.max(0, WORLD.h - viewH));
+  const { camX, camY } = getCamOrigin(viewW, viewH);
   if (controlMode === 'touch') tcFrame(camX, camY, sc);
   mouse.wx = mouse.x / sc + camX;
   mouse.wy = mouse.y / sc + camY;
@@ -4384,22 +4423,34 @@ function update(dt) {
         }
       }
 
-      // 行駛尾塵
-      if (Math.abs(vehicle.vx) > 60 && Math.random() < 0.45) {
-        const lastR = getCarRects(vehicle)[vehicle.cars.length - 1];
+      // 列車煙囪蒸汽與軌道火花
+      if (Math.abs(vehicle.vx) > 25 && Math.random() < 0.6) {
         pushParticle({
-          x: lastR.left - 12,
-          y: vehicle.y + (Math.random() - 0.5) * 44,
-          vx: -vehicle.vx * 0.25,
-          vy: (Math.random() - 0.5) * 24,
-          r: 4 + Math.random() * 4,
-          grow: 9,
-          life: 0.45,
-          color: '#78716c',
+          x: vehicle.x + 48 + (Math.random() - 0.5) * 8,
+          y: vehicle.y - 18 + (Math.random() - 0.5) * 8,
+          vx: -vehicle.vx * 0.42 - 22,
+          vy: -16 + (Math.random() - 0.5) * 18,
+          r: 5 + Math.random() * 5,
+          grow: 14,
+          life: 0.65,
+          color: Math.random() < 0.5 ? '#cbd5e1' : '#94a3b8',
           shape: 'smoke'
         });
       }
-      // 裝甲卡車行駛衝撞異蟲
+      if (Math.abs(vehicle.vx) > 120 && Math.random() < 0.35) {
+        const lastR = getCarRects(vehicle)[vehicle.cars.length - 1];
+        pushParticle({
+          x: lastR.left + Math.random() * 60,
+          y: vehicle.y + (Math.random() < 0.5 ? -46 : 46),
+          vx: -vehicle.vx * 0.35,
+          vy: (Math.random() - 0.5) * 35,
+          r: 2 + Math.random() * 2,
+          life: 0.22,
+          color: '#fde047',
+          shape: 'spark'
+        });
+      }
+      // 裝甲列車行駛衝撞異蟲
       if (Math.abs(vehicle.vx) > 75) {
         const carRectsNow = getCarRects(vehicle);
         enemies.forEach(en => {
@@ -4448,6 +4499,10 @@ function update(dt) {
   } else if (player.downed) {
     // 倒地等待救援時無法移動，但仍隨車廂位置同步
     resolvePlayerTruckCollision();
+  } else if (player.inVehicle === 'codriver') {
+    // 副駕駛座：隨列車同步移動，無法離座走動但可開火掩護
+    player.x = vehicle.x + 76;
+    player.y = vehicle.y + 20;
   } else if (player.inVehicle !== 'driver') {
     if (player.bugDashTime > 0) {
       player.bugDashTime -= dt;
@@ -5255,7 +5310,7 @@ window.closeLaneScreen = function() {
     vehicle.x = WORLD.w - vehicle.w / 2 - 115;
     vehicle.vx = 0;
     const dx = vehicle.x - oldX;
-    if (player && player.inVehicle === 'driver') player.x = vehicle.x + 76;
+    if (player && (player.inVehicle === 'driver' || player.inVehicle === 'codriver')) player.x = vehicle.x + 76;
     corpses.forEach(c => { if (c.inTruck) c.x += dx; });
   }
   state = 'playing';
@@ -5416,7 +5471,7 @@ function renderTravel() {
   });
   ctx.globalAlpha = 1;
 
-  // 裝甲卡車平順巡航畫面中央
+  // 裝甲列車平順巡航畫面中央
   const tx = W * 0.46 + Math.sin(p * Math.PI) * 52;
   const ty = H / 2 + Math.sin(travelAnim.t * 24) * 1.2;
   ctx.save();
@@ -5697,7 +5752,7 @@ function renderShopContent() {
     c3.innerHTML = `
       <div>
         <div style="font-weight:700;font-size:14px;color:#38bdf8;">3. 🏭 車廂加裝設施</div>
-        <div class="sub">每節車廂最多 ${MAX_FACILITIES_PER_CAR} 座設施（1號主車廂已滿）：倉庫(60格) / 冷藏庫(冰20具屍體) / 化學工廠(煉異蟲藥劑)。</div>
+        <div class="sub">每節車廂最多 ${MAX_FACILITIES_PER_CAR} 座設施（1號列車頭已滿）：倉庫(60格) / 冷藏庫(冰20具屍體) / 化學工廠(煉異蟲藥劑)。</div>
         <div style="margin-top:6px;">${carFacRows}</div>
       </div>
     `;
@@ -6646,7 +6701,7 @@ function drawSlaves() {
   }
 }
 
-// ================= 汽車改裝鋪操作函式 =================
+// ================= 列車改裝鋪操作函式 =================
 window.garageUpgradeFuel = function() {
   const lv = vehicle.fuelTankLv || 0;
   if (lv >= 5) { showMsg('油箱容量已達上限'); return; }
@@ -7650,7 +7705,7 @@ function applyMpVehicleData(d) {
       });
       return {
         id: idx + 1,
-        name: idx === 0 ? '1號主車廂' : `${idx + 1}號拖掛車廂`,
+        name: idx === 0 ? '1號列車頭' : `${idx + 1}號拖掛車廂`,
         isMain: idx === 0,
         sizeLv: szLv,
         w: idx === 0 ? 256 : CAR_SIZE_WIDTHS[szLv],
@@ -7754,6 +7809,7 @@ function mpNetUpdate(dt) {
     if (dx !== 0 || dy !== 0) {
       vehicle.x = nx; vehicle.y = ny;
       if (player.inVehicle === 'rear') { player.x += dx; player.y += dy; }
+      else if (player.inVehicle === 'codriver') { player.x = vehicle.x + 76; player.y = vehicle.y + 20; }
       corpses.forEach(c => { if (c.inTruck) { c.x += dx; c.y += dy; } });
       slaves.forEach(s => { if (s.inVehicle) { s.x += dx; s.y += dy; } });
     }
@@ -7765,11 +7821,13 @@ function mpNetUpdate(dt) {
     let tx = rp.x, ty = rp.y;
     if (rp.inVehicle === 'driver') {
       tx = vehicle.x + 76; ty = vehicle.y - 16;
+    } else if (rp.inVehicle === 'codriver') {
+      tx = vehicle.x + 76; ty = vehicle.y + 20;
     } else if (rp.inVehicle === 'rear' && typeof rp.ox === 'number' && typeof rp.oy === 'number') {
       tx = vehicle.x + rp.ox; ty = vehicle.y + rp.oy;
     }
     if (rp.rx === undefined) { rp.rx = tx; rp.ry = ty; rp.ra = rp.angle || 0; }
-    if (rp.inVehicle === 'driver') { rp.rx = tx; rp.ry = ty; }
+    if (rp.inVehicle === 'driver' || rp.inVehicle === 'codriver') { rp.rx = tx; rp.ry = ty; }
     else if (Math.abs(tx - rp.rx) + Math.abs(ty - rp.ry) > 320) { rp.rx = tx; rp.ry = ty; }
     else { rp.rx += (tx - rp.rx) * kPos; rp.ry += (ty - rp.ry) * kPos; }
     rp.ra = netAngLerp(rp.ra, rp.angle || 0, kAng);
@@ -8014,9 +8072,19 @@ function handleMpMessage(msg) {
       updateHUD();
     }
   } else if (msg.type === 'driver_denied') {
-    if (msg.reason === 'outside') showMsg(`還有隊友在車外：${(msg.outside || []).join('、')}，全員上車才能開車`);
-    else showMsg(`駕駛座正由隊友「${msg.driverName}」操作中`);
-    if (player && player.inVehicle === 'driver') switchVehicleZone('rear');
+    if (msg.reason === 'outside') {
+      showMsg(`還有隊友在車外：${(msg.outside || []).join('、')}，全員上車才能開車`);
+      if (player && player.inVehicle === 'driver') switchVehicleZone('rear');
+    } else if (player && player.inVehicle === 'driver' && !isCoDriverOccupied()) {
+      player.inVehicle = 'codriver';
+      player.x = vehicle.x + 76;
+      player.y = vehicle.y + 20;
+      showMsg(`駕駛座正由隊友「${msg.driverName}」操作中，已自動轉坐副駕駛座`);
+      updateHUD();
+    } else {
+      showMsg(`駕駛座正由隊友「${msg.driverName}」操作中`);
+      if (player && player.inVehicle === 'driver') switchVehicleZone('rear');
+    }
   } else if (msg.type === 'driver_changed') {
     mp.driverId = msg.driverId;
   } else if (msg.type === 'player_state') {
@@ -8506,7 +8574,7 @@ function applySaveData(data) {
     eqs, items, bagGrid,
     eqIdx: clamp(num(data.player.eqIdx, 0), 0, 1),
     itemIdx: clamp(num(data.player.itemIdx, 0), 0, 2),
-    inVehicle: (data.player.inVehicle === 'driver' || data.player.inVehicle === 'rear') ? data.player.inVehicle : null,
+    inVehicle: (data.player.inVehicle === 'driver' || data.player.inVehicle === 'codriver' || data.player.inVehicle === 'rear') ? data.player.inVehicle : null,
     bugShield: num(data.player.bugShield, 0),
     dashCd: 0, dashTime: 0, dashDx: 0, dashDy: 0,
     trackedTarget: null, drone: null, swing: null,
@@ -8814,60 +8882,77 @@ function drawVehicleBase(v) {
   const hh = v.h / 2;
   ctx.save();
 
-  // 1. 節間伸縮貫通聯結走道
+  // 1. 節間重型鐵路聯結器、防撞緩衝器與貫通風檔走道
   for (let i = 1; i < rects.length; i++) {
     const prev = rects[i - 1], cur = rects[i];
     const gx = cur.right - 2, gw = CAR_GAP + 4;
-    ctx.fillStyle = '#111827';
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(gx - 2, v.y - 44, gw + 4, 7);
+    ctx.fillRect(gx - 2, v.y + 37, gw + 4, 7);
+    ctx.fillStyle = '#0f172a';
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = 1.6;
+    ctx.fillRect(gx, v.y - 32, gw, 64);
+    ctx.strokeRect(gx, v.y - 32, gw, 64);
     ctx.strokeStyle = '#475569';
-    ctx.lineWidth = 1.5;
-    ctx.fillRect(gx, v.y - 34, gw, 68);
-    ctx.strokeRect(gx, v.y - 34, gw, 68);
-    // 折疊波紋
-    ctx.strokeStyle = '#334155';
     ctx.beginPath();
-    ctx.moveTo(gx + gw * 0.33, v.y - 32); ctx.lineTo(gx + gw * 0.33, v.y + 32);
-    ctx.moveTo(gx + gw * 0.66, v.y - 32); ctx.lineTo(gx + gw * 0.66, v.y + 32);
+    ctx.moveTo(gx + gw * 0.25, v.y - 30); ctx.lineTo(gx + gw * 0.25, v.y + 30);
+    ctx.moveTo(gx + gw * 0.50, v.y - 30); ctx.lineTo(gx + gw * 0.50, v.y + 30);
+    ctx.moveTo(gx + gw * 0.75, v.y - 30); ctx.lineTo(gx + gw * 0.75, v.y + 30);
     ctx.stroke();
   }
 
-  // 2. 最末節車尾開放斜坡踏板
-  ctx.fillStyle = '#334155';
-  ctx.strokeStyle = '#64748b';
-  ctx.lineWidth = 1.5;
-  ctx.fillRect(lastRect.left - 18, v.y - 34, 20, 68);
-  ctx.strokeRect(lastRect.left - 18, v.y - 34, 20, 68);
+  // 2. 守車尾端開放登車平台與紅色尾燈
+  ctx.fillStyle = '#1e293b';
+  ctx.strokeStyle = '#94a3b8';
+  ctx.lineWidth = 1.6;
+  ctx.fillRect(lastRect.left - 22, v.y - 38, 24, 76);
+  ctx.strokeRect(lastRect.left - 22, v.y - 38, 24, 76);
   ctx.strokeStyle = '#fbbf24';
   ctx.beginPath();
-  ctx.moveTo(lastRect.left - 14, v.y - 28); ctx.lineTo(lastRect.left - 14, v.y + 28);
+  ctx.moveTo(lastRect.left - 18, v.y - 32); ctx.lineTo(lastRect.left - 18, v.y + 32);
   ctx.stroke();
+  ctx.fillStyle = '#ef4444';
+  ctx.fillRect(lastRect.left - 24, v.y - 36, 4, 9);
+  ctx.fillRect(lastRect.left - 24, v.y + 27, 4, 9);
 
-  // 3. 逐節繪製各車廂底盤、輪胎、地板與損毀破口
+  // 3. 逐節繪製裝甲列車底盤、鐵路轉向架鋼輪、地板與損毀破口
   rects.forEach(r => {
     const car = r.car;
     const hw = r.w / 2;
 
     // 陰影
-    ctx.fillStyle = 'rgba(0,0,0,0.42)';
-    roundRect(ctx, r.left + 6, r.top + 8, r.w, r.h, 12);
+    ctx.fillStyle = 'rgba(0,0,0,0.48)';
+    roundRect(ctx, r.left + 6, r.top + 8, r.w, r.h, 8);
     ctx.fill();
 
-    // 越野輪胎
-    ctx.fillStyle = '#0f172a';
-    const wheelXs = r.idx === 0 ? [-hw + 28, -hw + 68, hw - 76, hw - 32] : [-hw + 32, hw - 32];
-    wheelXs.forEach(wx => {
-      roundRect(ctx, r.x + wx - 16, r.top - 7, 32, 11, 3); ctx.fill();
-      roundRect(ctx, r.x + wx - 16, r.bottom - 4, 32, 11, 3); ctx.fill();
+    // 鐵路轉向架（Bogie）與鋼製凸緣輪
+    const bogieXs = r.idx === 0 ? [-hw + 46, hw - 52] : [-hw + 36, hw - 36];
+    bogieXs.forEach(bx => {
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(r.x + bx - 24, r.top - 5, 48, 8);
+      ctx.fillRect(r.x + bx - 24, r.bottom - 3, 48, 8);
+      for (const dx of [-14, 14]) {
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillRect(r.x + bx + dx - 7, r.top - 7, 14, 6);
+        ctx.fillRect(r.x + bx + dx - 7, r.bottom + 1, 14, 6);
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(r.x + bx + dx - 3, r.top - 5, 6, 4);
+        ctx.fillRect(r.x + bx + dx - 3, r.bottom + 1, 6, 4);
+      }
     });
 
-    // 車體外裝甲壁（損毀時邊框轉紅虛線並呈現焦黑裂縫）
-    ctx.fillStyle = car.destroyed ? '#1f1616' : '#1e2430';
-    ctx.strokeStyle = car.destroyed ? '#ef4444' : '#64748b';
+    // 列車重裝甲鋼製車體
+    ctx.fillStyle = car.destroyed ? '#1f1616' : (r.idx === 0 ? '#1b2333' : '#1e2532');
+    ctx.strokeStyle = car.destroyed ? '#ef4444' : (r.idx === 0 ? '#94a3b8' : '#64748b');
     ctx.lineWidth = 3;
     if (car.destroyed) ctx.setLineDash([12, 8]);
-    roundRect(ctx, r.left, r.top, r.w, r.h, 10);
+    roundRect(ctx, r.left, r.top, r.w, r.h, 6);
     ctx.fill(); ctx.stroke();
     ctx.setLineDash([]);
+    ctx.fillStyle = r.idx === 0 ? '#f59e0b' : '#475569';
+    ctx.fillRect(r.left + 8, r.top + 2, r.w - 16, 3);
+    ctx.fillRect(r.left + 8, r.bottom - 5, r.w - 16, 3);
 
     // 防滑地板
     ctx.fillStyle = car.destroyed ? '#1b1315' : '#161b24';
@@ -8900,16 +8985,42 @@ function drawVehicleBase(v) {
       }
     }
 
-    // 主車廂專屬：防撞前鏟、隔板門與駕駛艙
+    // 列車頭專屬：重型楔形排障器（破障尖鏟）、車頭大燈光束、隔板門與操控台
     if (r.idx === 0) {
-      ctx.fillStyle = '#475569';
+      const beamGrad = ctx.createLinearGradient(r.right + 20, v.y, r.right + 220, v.y);
+      beamGrad.addColorStop(0, 'rgba(254, 240, 138, 0.24)');
+      beamGrad.addColorStop(1, 'rgba(254, 240, 138, 0)');
+      ctx.fillStyle = beamGrad;
       ctx.beginPath();
-      ctx.moveTo(r.right, r.top + 8);
-      ctx.lineTo(r.right + 14, r.top + 16);
-      ctx.lineTo(r.right + 14, r.bottom - 16);
-      ctx.lineTo(r.right, r.bottom - 8);
+      ctx.moveTo(r.right + 12, v.y - 24);
+      ctx.lineTo(r.right + 220, v.y - 72);
+      ctx.lineTo(r.right + 220, v.y + 72);
+      ctx.lineTo(r.right + 12, v.y + 24);
       ctx.closePath();
       ctx.fill();
+
+      ctx.fillStyle = '#334155';
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(r.right, r.top + 6);
+      ctx.lineTo(r.right + 28, v.y - 14);
+      ctx.lineTo(r.right + 32, v.y);
+      ctx.lineTo(r.right + 28, v.y + 14);
+      ctx.lineTo(r.right, r.bottom - 6);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = 2;
+      for (const ry of [-26, -12, 12, 26]) {
+        ctx.beginPath();
+        ctx.moveTo(r.right + 2, v.y + ry);
+        ctx.lineTo(r.right + 24, v.y + ry * 0.45);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(r.right + 2, v.y - 26, 6, 10);
+      ctx.fillRect(r.right + 2, v.y + 16, 6, 10);
 
       ctx.strokeStyle = '#64748b';
       ctx.lineWidth = 4;
@@ -8918,15 +9029,19 @@ function drawVehicleBase(v) {
       ctx.moveTo(v.x + 28, v.y + 24); ctx.lineTo(v.x + 28, r.bottom - 6);
       ctx.stroke();
 
-      ctx.fillStyle = '#1a202c';
+      ctx.fillStyle = '#141a24';
       ctx.fillRect(v.x + 31, r.top + 8, hw - 39, r.h - 16);
       ctx.fillStyle = '#334155';
-      roundRect(ctx, v.x + 62, v.y - 30, 24, 24, 4); ctx.fill();
-      roundRect(ctx, v.x + 62, v.y + 8,  24, 24, 4); ctx.fill();
-      ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 2.5;
-      ctx.beginPath(); ctx.arc(v.x + 96, v.y - 18, 8, 0, Math.PI * 2); ctx.stroke();
-      ctx.fillStyle = '#0ea5e9';
-      ctx.fillRect(v.x + 108, v.y - 34, 8, 68);
+      roundRect(ctx, v.x + 60, v.y - 30, 24, 24, 4); ctx.fill();
+      roundRect(ctx, v.x + 60, v.y + 8,  24, 24, 4); ctx.fill();
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(v.x + 92, v.y - 34, 14, 68);
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(v.x + 96, v.y - 22, 6, 12);
+      ctx.fillStyle = '#22c55e';
+      ctx.fillRect(v.x + 97, v.y + 10, 4, 8);
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(v.x + 110, v.y - 36, 8, 72);
     }
 
     // 損毀焦痕與警示字樣
@@ -9005,26 +9120,41 @@ function drawVehicleRoof(v, forceAlpha = null) {
     const car = r.car;
     ctx.globalAlpha = car.destroyed ? alpha * 0.42 : alpha;
 
-    // 車廂裝甲頂蓋
-    ctx.fillStyle = car.destroyed ? '#291719' : '#2b3445';
+    // 列車重裝甲鋼頂
+    ctx.fillStyle = car.destroyed ? '#291719' : (r.idx === 0 ? '#273142' : '#2b3445');
     ctx.strokeStyle = car.destroyed ? '#ef4444' : '#94a3b8';
     ctx.lineWidth = 2.2;
-    roundRect(ctx, r.left + 3, r.top + 3, r.w - 6, r.h - 6, 9);
+    roundRect(ctx, r.left + 3, r.top + 3, r.w - 6, r.h - 6, 6);
     ctx.fill(); ctx.stroke();
 
-    // 裝甲肋條
     ctx.fillStyle = '#1e293b';
-    const ribEnd = r.idx === 0 ? (v.x + 20) : (r.right - 14);
-    for (let rx = r.left + 22; rx < ribEnd; rx += 28) {
-      ctx.fillRect(rx, r.top + 12, 12, r.h - 24);
+    ctx.fillRect(r.left + 12, r.y - 16, r.w - 24, 32);
+    const ribEnd = r.idx === 0 ? (v.x + 24) : (r.right - 14);
+    for (let rx = r.left + 18; rx < ribEnd; rx += 24) {
+      ctx.fillRect(rx, r.top + 10, 10, r.h - 20);
     }
 
-    // 駕駛室前擋風玻璃（僅 1 號主車廂）
     if (r.idx === 0) {
+      for (const sy of [-22, 22]) {
+        ctx.fillStyle = '#0f172a';
+        ctx.strokeStyle = '#64748b';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(v.x + 48, v.y + sy, 10, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#334155';
+        ctx.beginPath(); ctx.arc(v.x + 48, v.y + sy, 5, 0, Math.PI * 2); ctx.fill();
+      }
       ctx.fillStyle = '#0f172a';
       ctx.strokeStyle = '#38bdf8';
-      ctx.lineWidth = 1.5;
-      roundRect(ctx, v.x + 76, r.top + 14, 34, r.h - 28, 5);
+      ctx.lineWidth = 1.8;
+      roundRect(ctx, v.x + 82, r.top + 14, 30, r.h - 28, 4);
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#f59e0b';
+      ctx.beginPath(); ctx.arc(v.x + 70, v.y, 6, 0, Math.PI * 2); ctx.fill();
+    } else {
+      ctx.fillStyle = '#334155';
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 1.2;
+      roundRect(ctx, r.x - 18, r.y - 14, 36, 28, 4);
       ctx.fill(); ctx.stroke();
     }
 
@@ -10987,7 +11117,7 @@ function drawBlackMarket() {
       roundRect(ctx, x0 + sh.w + 3, y0 + sh.h - 20, 13, 16, 2); ctx.fill(); ctx.stroke();
 
     } else if (sh.id === 'garage') {
-      // 【汽車改裝鋪】重工機甲車庫 + 液壓天車軌道 + 電焊火花 + 橘黑捲門遮棚
+      // 【列車改裝鋪】重工機甲車庫 + 液壓天車軌道 + 電焊火花 + 橘黑捲門遮棚
       const roofGrad = ctx.createLinearGradient(x0, y0, x0, y0 + sh.h - 16);
       roofGrad.addColorStop(0, '#292524');
       roofGrad.addColorStop(0.5, '#1c1917');
@@ -11267,8 +11397,7 @@ function render() {
 
   const sc = getViewScale();
   const viewW = W / sc, viewH = H / sc;
-  const camX = clamp(player.x - viewW / 2, 0, Math.max(0, WORLD.w - viewW));
-  const camY = clamp(player.y - viewH / 2, 0, Math.max(0, WORLD.h - viewH));
+  const { camX, camY } = getCamOrigin(viewW, viewH);
   const sx = shakeTime > 0 ? (Math.random() - 0.5) * shakeMag * 2 : 0;
   const sy = shakeTime > 0 ? (Math.random() - 0.5) * shakeMag * 2 : 0;
 
@@ -11282,15 +11411,42 @@ function render() {
   for (let x = 0; x <= WORLD.w; x += 120) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, WORLD.h); ctx.stroke(); }
   for (let y = 0; y <= WORLD.h; y += 120) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(WORLD.w, y); ctx.stroke(); }
 
-  // 中央公路與路肩
+  // 中央荒原鐵道：碎石道碴、木製枕木與雙股鋼軌
   const roadY = WORLD.h / 2;
   ctx.fillStyle = th.shoulder;
   ctx.fillRect(0, roadY - 155, WORLD.w, 310);
   ctx.fillStyle = th.road;
-  ctx.fillRect(0, roadY - 132, WORLD.w, 264);
-  ctx.fillStyle = th.line;
-  for (let x = 30; x < WORLD.w - 160; x += 95) {
-    ctx.fillRect(x, roadY - 4, 48, 8);
+  ctx.fillRect(0, roadY - 122, WORLD.w, 244);
+  // 碎石道碴床
+  ctx.fillStyle = 'rgba(28, 25, 23, 0.55)';
+  ctx.fillRect(0, roadY - 76, WORLD.w, 152);
+  ctx.strokeStyle = 'rgba(120, 113, 108, 0.35)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(0, roadY - 76); ctx.lineTo(WORLD.w, roadY - 76);
+  ctx.moveTo(0, roadY + 76); ctx.lineTo(WORLD.w, roadY + 76);
+  ctx.stroke();
+  // 視口範圍內繪製枕木（兼顧高畫質與效能）
+  const tieStart = Math.max(0, Math.floor((camX - 60) / 26) * 26);
+  const tieEnd = Math.min(WORLD.w - 140, camX + viewW + 60);
+  for (let tx = tieStart; tx < tieEnd; tx += 26) {
+    ctx.fillStyle = '#3f2e21';
+    ctx.fillRect(tx, roadY - 62, 9, 124);
+    ctx.fillStyle = '#291d14';
+    ctx.fillRect(tx + 7, roadY - 62, 2, 124);
+    // 扣件鐵片
+    ctx.fillStyle = '#52525b';
+    ctx.fillRect(tx - 1, roadY - 51, 11, 10);
+    ctx.fillRect(tx - 1, roadY + 41, 11, 10);
+  }
+  // 雙股鋼軌與金屬高光
+  for (const ry of [roadY - 46, roadY + 46]) {
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(0, ry - 4, WORLD.w - 135, 8);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillRect(0, ry - 2, WORLD.w - 135, 3);
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(0, ry + 2, WORLD.w - 135, 2);
   }
 
   // 右側公路盡頭：路線選擇閘口（開到此處觸發選擇下一路線）
@@ -11402,7 +11558,7 @@ function render() {
     ctx.fillText(m.icon, c.x, c.y + 5);
   });
 
-  // 裝甲卡車底盤與內部設施
+  // 裝甲列車底盤與內部設施
   drawVehicleBase(vehicle);
 
   // 異蟲屍體
@@ -11530,7 +11686,7 @@ function render() {
         ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
         roundRect(ctx, fac.doorX - 48, fac.doorY - 26, 96, 20, 5); ctx.fill();
         ctx.fillStyle = '#34d399';
-        ctx.fillText('[F] 進入駕駛區', fac.doorX, fac.doorY - 12);
+        ctx.fillText((mp.active && mp.driverId && mp.driverId !== mp.myId) ? '[F] 進入副駕駛座' : '[F] 進入駕駛區', fac.doorX, fac.doorY - 12);
       }
     } else if (!player.inVehicle) {
       const nearOutDoor = !player.carrying && (dist(player.x, player.y, vehicle.x + 68, vehicle.y + vehicle.h / 2 + 14) < 58
@@ -11539,7 +11695,7 @@ function render() {
         ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
         roundRect(ctx, vehicle.x + 20, vehicle.y - vehicle.h / 2 - 30, 96, 20, 5); ctx.fill();
         ctx.fillStyle = '#34d399';
-        ctx.fillText('[F] 進入駕駛區', vehicle.x + 68, vehicle.y - vehicle.h / 2 - 16);
+        ctx.fillText((mp.active && mp.driverId && mp.driverId !== mp.myId) ? '[F] 進入副駕駛座' : '[F] 進入駕駛區', vehicle.x + 68, vehicle.y - vehicle.h / 2 - 16);
       } else {
         const nearCar = findNearCarForEntry(player.x, player.y);
         if (nearCar) {
