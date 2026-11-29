@@ -4510,16 +4510,20 @@ function renderMenuBackdrop() {
   ctx.beginPath(); ctx.moveTo(rx, ry); ctx.lineTo(rx + Math.cos(sa) * 180, ry + Math.sin(sa) * 180); ctx.stroke();
   ctx.restore();
 
-  // 下方捲動廢土公路
+  // 下方捲動廢土鐵道（道碴、枕木與雙股鋼軌）
   const roadY = H * 0.84;
   ctx.fillStyle = 'rgba(68, 56, 44, 0.45)';
   ctx.fillRect(0, roadY - 58, W, 116);
   ctx.fillStyle = 'rgba(24, 27, 34, 0.85)';
   ctx.fillRect(0, roadY - 44, W, 88);
-  ctx.fillStyle = 'rgba(234, 179, 8, 0.48)';
-  const dOff = -(t * 240) % 100;
-  for (let x = dOff; x < W + 100; x += 100) {
-    ctx.fillRect(x, roadY - 3, 44, 6);
+  const dOff = -(t * 240) % 24;
+  for (let x = dOff - 24; x < W + 24; x += 24) {
+    ctx.fillStyle = 'rgba(78, 56, 38, 0.85)';
+    ctx.fillRect(x, roadY - 34, 8, 68);
+  }
+  for (const ry of [roadY - 24, roadY + 24]) {
+    ctx.fillStyle = '#475569'; ctx.fillRect(0, ry - 3, W, 6);
+    ctx.fillStyle = '#cbd5e1'; ctx.fillRect(0, ry - 1.5, W, 2.5);
   }
 
   // 行駛中的裝甲列車剪影 + 雙頭燈光錐
@@ -4569,6 +4573,7 @@ if (!loopStarted) {
 }
 
 function update(dt) {
+  if (vehicle) vehicle.y = WORLD.h / 2;
   // 放慢的日夜循環（約 10 分鐘完成 24 小時）
   gameTime = (gameTime + dt * 0.04) % 24;
 
@@ -5815,15 +5820,15 @@ function renderTravel() {
   const tieOff = -(travelAnim.scroll % 26);
   for (let x = tieOff - 26; x < W + 26; x += 26) {
     ctx.fillStyle = '#3f2e21';
-    ctx.fillRect(x, midY - 62, 9, 124);
+    ctx.fillRect(x, midY - 72, 10, 144);
     ctx.fillStyle = '#291d14';
-    ctx.fillRect(x + 7, midY - 62, 2, 124);
+    ctx.fillRect(x + 8, midY - 72, 2, 144);
     ctx.fillStyle = '#52525b';
-    ctx.fillRect(x - 1, midY - 51, 11, 10);
-    ctx.fillRect(x - 1, midY + 41, 11, 10);
+    ctx.fillRect(x - 1, midY - 61, 12, 10);
+    ctx.fillRect(x - 1, midY + 51, 12, 10);
   }
-  // 雙股鋼軌與高光
-  for (const ry of [midY - 46, midY + 46]) {
+  // 雙股鋼軌與高光（精準對齊列車轉向架鋼輪）
+  for (const ry of [midY - 56, midY + 56]) {
     ctx.fillStyle = '#475569';
     ctx.fillRect(0, ry - 4, W, 8);
     ctx.fillStyle = '#cbd5e1';
@@ -8164,7 +8169,7 @@ function applyMpWorldSnapshot(snap) {
   applyMpVehicleData(snap.vehicle);
   if (snap.vehicle) {
     vehicle.x = snap.vehicle.x;
-    vehicle.y = snap.vehicle.y;
+    vehicle.y = WORLD.h / 2;
     vehicle.vx = snap.vehicle.vx || 0;
     vehicle.netX = undefined;
     vehicle.netY = undefined;
@@ -11907,16 +11912,16 @@ function render() {
   const tieEnd = Math.min(WORLD.w - 140, camX + viewW + 60);
   for (let tx = tieStart; tx < tieEnd; tx += 26) {
     ctx.fillStyle = '#3f2e21';
-    ctx.fillRect(tx, roadY - 62, 9, 124);
+    ctx.fillRect(tx, roadY - 72, 10, 144);
     ctx.fillStyle = '#291d14';
-    ctx.fillRect(tx + 7, roadY - 62, 2, 124);
+    ctx.fillRect(tx + 8, roadY - 72, 2, 144);
     // 扣件鐵片
     ctx.fillStyle = '#52525b';
-    ctx.fillRect(tx - 1, roadY - 51, 11, 10);
-    ctx.fillRect(tx - 1, roadY + 41, 11, 10);
+    ctx.fillRect(tx - 1, roadY - 61, 12, 10);
+    ctx.fillRect(tx - 1, roadY + 51, 12, 10);
   }
-  // 雙股鋼軌與金屬高光
-  for (const ry of [roadY - 46, roadY + 46]) {
+  // 雙股鋼軌與金屬高光（精準對齊列車轉向架鋼輪）
+  for (const ry of [roadY - 56, roadY + 56]) {
     ctx.fillStyle = '#475569';
     ctx.fillRect(0, ry - 4, WORLD.w - 135, 8);
     ctx.fillStyle = '#cbd5e1';
@@ -11951,64 +11956,87 @@ function render() {
   ctx.fillText('駛入此區前往隨機區域', exitX + 68, roadY + 108);
   ctx.restore();
 
-  // 列車柴油補給站（緊鄰北側鐵軌月台、大型臥式儲油槽與高架輸油懸臂）
+  // 列車鐵路柴油補給站（列車停靠主軌中央不偏移；北側主儲油月台＋南側檢修月台＋跨軌高架加油龍門架）
   if (gasStation) {
-    const gx = gasStation.x, gy = gasStation.y;
-    // 鐵路補給站混凝土月台
-    ctx.fillStyle = '#27303f';
-    ctx.strokeStyle = '#64748b';
-    ctx.lineWidth = 2;
-    roundRect(ctx, gx - 260, gy - 72, 520, 126, 8);
-    ctx.fill(); ctx.stroke();
-    // 臨軌黃黑警示月台邊線
-    drawHazardStripes(gx - 252, gy + 44, 504, 10, 14, '#eab308', '#18181b');
+    const gx = gasStation.x;
+    const trackY = WORLD.h / 2;
 
-    // 大型雙座工業臥式柴油儲槽
-    for (const tx of [gx - 155, gx + 45]) {
+    // 1. 北側大型鐵路儲油月台（位於鋼軌北側，不擋軌道）
+    const nTop = trackY - 235, nH = 148;
+    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    roundRect(ctx, gx - 274, nTop + 6, 552, nH, 10); ctx.fill();
+    ctx.fillStyle = '#232c3b';
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = 2.2;
+    roundRect(ctx, gx - 280, nTop, 560, nH, 10);
+    ctx.fill(); ctx.stroke();
+    drawHazardStripes(gx - 270, nTop + nH - 12, 540, 10, 14, '#eab308', '#18181b');
+
+    // 雙座大型臥式柴油儲油槽 + 鋼帶
+    for (const tx of [gx - 245, gx + 105]) {
       ctx.fillStyle = '#475569';
-      roundRect(ctx, tx, gy - 54, 110, 42, 18); ctx.fill();
-      ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 2;
-      roundRect(ctx, tx, gy - 54, 110, 42, 18); ctx.stroke();
-      // 儲槽鋼帶與橘色警示條
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 2;
+      roundRect(ctx, tx, nTop + 20, 140, 48, 22);
+      ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#f59e0b';
-      ctx.fillRect(tx + 24, gy - 53, 8, 40);
-      ctx.fillRect(tx + 78, gy - 53, 8, 40);
-      ctx.fillStyle = '#1e293b';
-      ctx.fillRect(tx + 46, gy - 40, 18, 14);
+      ctx.fillRect(tx + 28, nTop + 21, 10, 46);
+      ctx.fillRect(tx + 102, nTop + 21, 10, 46);
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(tx + 56, nTop + 34, 28, 20);
+      ctx.fillStyle = '#fef08a';
+      ctx.font = '700 9px "JetBrains Mono"'; ctx.textAlign = 'center';
+      ctx.fillText('DIESEL', tx + 70, nTop + 47);
     }
 
-    // 中央鐵路加壓泵房與高架加油懸臂（Gantry）
+    // 中央加壓控油站房與警示燈
     ctx.fillStyle = '#1e293b';
     ctx.strokeStyle = '#f59e0b';
     ctx.lineWidth = 2;
-    roundRect(ctx, gx - 34, gy - 46, 68, 52, 6); ctx.fill(); ctx.stroke();
+    roundRect(ctx, gx - 70, nTop + 16, 140, 66, 7);
+    ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#dc2626';
-    roundRect(ctx, gx - 22, gy - 36, 44, 24, 4); ctx.fill();
-    // 伸向鋼軌的高架鋼製輸油吊臂
-    ctx.strokeStyle = '#cbd5e1';
-    ctx.lineWidth = 6;
-    ctx.beginPath();
-    ctx.moveTo(gx, gy + 6);
-    ctx.lineTo(gx, gy + 58);
-    ctx.stroke();
-    ctx.fillStyle = '#f59e0b';
-    ctx.beginPath(); ctx.arc(gx, gy + 58, 7, 0, Math.PI * 2); ctx.fill();
+    roundRect(ctx, gx - 54, nTop + 26, 108, 24, 4); ctx.fill();
+    ctx.fillStyle = '#fef2f2';
+    ctx.font = '800 10px "JetBrains Mono", "Microsoft JhengHei"'; ctx.textAlign = 'center';
+    ctx.fillText('鐵路柴油加壓站', gx, nTop + 42);
 
-    // 列車停靠範圍內時，高架輸油軟管自動接上車頭油口
-    const inRefuelRange = Math.abs(vehicle.x - gx) < 300;
-    if (inRefuelRange && gasStation.fuelReserve > 0 && vehicle.fuel < vehicle.maxFuel) {
-      ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.moveTo(gx, gy + 58);
-      ctx.quadraticCurveTo((gx + vehicle.x) / 2, gy + 82, vehicle.x + 18, vehicle.y - 26);
-      ctx.stroke();
-      // 輸油接頭亮光
-      ctx.fillStyle = '#fde047';
-      ctx.beginPath(); ctx.arc(vehicle.x + 18, vehicle.y - 26, 4.5, 0, Math.PI * 2); ctx.fill();
+    // 2. 南側臨軌檢修月台（位於鋼軌南側，與北側對稱呼應）
+    const sTop = trackY + 88, sH = 54;
+    ctx.fillStyle = '#232c3b';
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = 2;
+    roundRect(ctx, gx - 240, sTop, 480, sH, 8);
+    ctx.fill(); ctx.stroke();
+    drawHazardStripes(gx - 232, sTop + 2, 464, 8, 14, '#eab308', '#18181b');
+    for (const bx of [gx - 180, gx - 155, gx + 155, gx + 180]) {
+      ctx.fillStyle = '#b45309';
+      ctx.beginPath(); ctx.arc(bx, sTop + 32, 9, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 1.5; ctx.stroke();
     }
 
-    ctx.fillStyle = '#fef3c7'; ctx.font = '700 12px "JetBrains Mono", "Microsoft JhengHei"'; ctx.textAlign = 'center';
-    ctx.fillText(`⛽ 列車柴油補給站 — 油庫剩餘：${Math.ceil(gasStation.fuelReserve)}`, gx, gy - 82);
+    // 3. 跨軌高架加油龍門架底座與油管（列車停在中央主軌即可直接補油）
+    ctx.fillStyle = '#334155';
+    ctx.strokeStyle = '#94a3b8';
+    ctx.lineWidth = 2;
+    roundRect(ctx, gx - 18, nTop + 82, 36, 56, 4); ctx.fill(); ctx.stroke();
+    roundRect(ctx, gx - 14, sTop + 12, 28, 30, 4); ctx.fill(); ctx.stroke();
+
+    const inRefuelRange = Math.abs(vehicle.x - gx) < 320;
+    if (inRefuelRange && gasStation.fuelReserve > 0 && vehicle.fuel < vehicle.maxFuel) {
+      ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 4.5;
+      ctx.beginPath();
+      ctx.moveTo(gx, nTop + 132);
+      ctx.quadraticCurveTo((gx + vehicle.x) / 2, trackY - 72, vehicle.x + 18, trackY - 26);
+      ctx.stroke();
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath(); ctx.arc(vehicle.x + 18, trackY - 26, 5, 0, Math.PI * 2); ctx.fill();
+    }
+
+    ctx.fillStyle = '#fef3c7';
+    ctx.font = '800 13px "JetBrains Mono", "Microsoft JhengHei"';
+    ctx.textAlign = 'center';
+    ctx.fillText(`⛽ 列車柴油補給站 — 油庫剩餘：${Math.ceil(gasStation.fuelReserve)}`, gx, nTop - 12);
   }
 
   // 地下黑市廣場與店鋪
