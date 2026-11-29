@@ -7,7 +7,7 @@ const PORT = process.env.PORT || 3000;
 const MAX_MSGS_PER_SEC = 220;              // 單一連線每秒訊息上限（玩家狀態 20Hz + 載具 20Hz + 房主敵人快照 ~12Hz + 事件）
 const VALID_CLASSES = new Set(['guard', 'vanguard', 'support', 'shooter', 'lancer']);
 const VALID_LANES = new Set(['fuel', 'trade', 'village', 'scavenge']);
-const VALID_GUNS = new Set(['pistol', 'smg', 'rifle', 'sniper', 'rocket']);
+const VALID_GUNS = new Set(['pistol', 'smg', 'rifle', 'shotgun', 'sniper', 'minigun', 'rocket']);
 
 const num = (v, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 const cleanName = (v, fallback) => String(v || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 14) || fallback;
